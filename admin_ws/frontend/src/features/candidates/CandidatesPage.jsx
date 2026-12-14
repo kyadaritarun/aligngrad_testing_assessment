@@ -27,6 +27,7 @@ import {
   getLastSeenMeta,
   hasVideo,
   isDefaultView,
+  referralCountOf,
   skillsOf,
   sortCandidates,
   verifiedSkillCount
@@ -187,6 +188,30 @@ export default function CandidatesPage() {
             </div>
           </div>
         );
+      }
+    },
+    {
+      header: 'Referrals',
+      align: 'right',
+      headerClassName: 'font-bold',
+      headerNode: (
+        <ColumnMenu label="Referrals" active={sort.key === 'referrals' || filters.referrals !== 'all'}>
+          <MenuGroup title="Sort">
+            {sortOption('referrals-sort', 'referrals', 'desc', 'Most referrals first')}
+            {sortOption('referrals-sort', 'referrals', 'asc', 'Fewest referrals first')}
+          </MenuGroup>
+          <MenuGroup title="Show">
+            {filterOption('referrals-show', 'referrals', 'all', 'All candidates')}
+            {filterOption('referrals-show', 'referrals', 'has', 'Has referrals')}
+            {filterOption('referrals-show', 'referrals', 'none', 'No referrals yet')}
+          </MenuGroup>
+        </ColumnMenu>
+      ),
+      render: (c) => {
+        const count = referralCountOf(c);
+        return count > 0
+          ? <Pill tone="ok">{count}</Pill>
+          : <Pill>0</Pill>;
       }
     },
     {

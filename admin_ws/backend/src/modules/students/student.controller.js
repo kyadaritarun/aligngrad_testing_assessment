@@ -1,5 +1,6 @@
 const { getDB } = require('../../config/database');
 const { QUERIES, withApplicationCounts } = require('./applicationCounts');
+const { loadReferralCountsByUser, withReferralCounts } = require('./referralCounts');
 
 exports.getAllStudents = async (req, res, next) => {
   try {
@@ -46,13 +47,14 @@ exports.getAllStudents = async (req, res, next) => {
       };
     });
 
-    // How many jobs, internships and gigs each candidate has applied to (read-only aggregates).
+    // How many jobs, internships, gigs, and credited referrals each candidate has (read-only aggregates).
     const counts = {};
     for (const [name, sql] of Object.entries(QUERIES)) counts[name] = await db.query(sql);
+    const referralCounts = await loadReferralCountsByUser(db);
 
     res.json({
       success: true,
-      students: withApplicationCounts(studentsWithProfiles, counts)
+      students: withReferralCounts(withApplicationCounts(studentsWithProfiles, counts), referralCounts)
     });
   } catch (err) {
     next(err);

@@ -15,6 +15,7 @@ import {
   hasVideo,
   isDefaultView,
   periodLabel,
+  referralCountOf,
   skillRatings,
   sortCandidates,
   verifiedSkillCount
@@ -257,4 +258,19 @@ test('last seen tiers and active filter/sort handle recent, quiet, and unseen ca
   assert.deepEqual(ids(sortCandidates(activitySample, { key: 'active', dir: 'asc' })), [2, 1, 3]);
   assert.deepEqual(ids(filterCandidates(activitySample, { filters: { active: 'recent' }, now: NOW })), [1]);
   assert.deepEqual(ids(filterCandidates(activitySample, { filters: { active: 'quiet' }, now: NOW })), [2, 3]);
+});
+
+test('referralCountOf, referral filter, and referral sort work with missing and populated counts', () => {
+  assert.equal(referralCountOf(null), 0);
+  assert.equal(referralCountOf({ referralCount: '3' }), 3);
+  const sample = [
+    { id: '6a0000000000000000000001', name: 'A', referralCount: 0, createdAt: daysAgo(1) },
+    { id: '6a0000000000000000000002', name: 'B', referralCount: 5, createdAt: daysAgo(5) },
+    { id: '6a0000000000000000000003', name: 'C', referralCount: 2, createdAt: daysAgo(3) }
+  ];
+  assert.deepEqual(ids(sortCandidates(sample, { key: 'referrals', dir: 'desc' })), [2, 3, 1]);
+  assert.deepEqual(ids(sortCandidates(sample, { key: 'referrals', dir: 'asc' })), [1, 3, 2]);
+  assert.deepEqual(ids(filterCandidates(sample, { filters: { referrals: 'has' }, now: NOW })), [2, 3]);
+  assert.deepEqual(ids(filterCandidates(sample, { filters: { referrals: 'none' }, now: NOW })), [1]);
+  assert.equal(describeSort({ key: 'referrals', dir: 'desc' }), 'most referrals first');
 });

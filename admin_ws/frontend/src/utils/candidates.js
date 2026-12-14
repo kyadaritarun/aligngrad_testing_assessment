@@ -12,6 +12,12 @@ export const verifiedSkillCount = (candidate) => skillsOf(candidate).filter((ski
 export const hasSkills = (candidate) => skillsOf(candidate).length > 0;
 export const hasVideo = (candidate) => Boolean(candidate?.introVideoUrl);
 
+/** Credited referrals made by this candidate (integer >= 0). */
+export const referralCountOf = (candidate) => {
+  const n = Number(candidate?.referralCount);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+};
+
 /** { jobs, internships, gigs, total } from the API, or null when the candidate came without counts. */
 export function applicationsOf(candidate) {
   const a = candidate?.applications;
@@ -22,7 +28,7 @@ export function applicationsOf(candidate) {
 
 /** Newest joined first: what the list shows until you pick another order. */
 export const DEFAULT_SORT = { key: 'joined', dir: 'desc' };
-export const DEFAULT_FILTERS = { skills: 'all', verified: 'all', video: 'all', applied: 'all', joined: 'all', active: 'all' };
+export const DEFAULT_FILTERS = { skills: 'all', verified: 'all', video: 'all', applied: 'all', referrals: 'all', joined: 'all', active: 'all' };
 
 /**
  * Quick filters above the table. Each one is a preset of the column filters (`preset`), so the tabs and the
@@ -75,6 +81,8 @@ export function filterCandidates(candidates, { filters = DEFAULT_FILTERS, query 
     if (f.video === 'yes' && !hasVideo(c)) return false;
     if (f.video === 'none' && hasVideo(c)) return false;
     if (f.applied !== 'all' && !appliedMatches(c, f.applied)) return false;
+    if (f.referrals === 'has' && referralCountOf(c) === 0) return false;
+    if (f.referrals === 'none' && referralCountOf(c) > 0) return false;
     if (f.joined !== 'all' && !joinedMatches(c, f.joined, now)) return false;
     if (f.active === 'recent' && !isRecentlyActive(c, now)) return false;
     if (f.active === 'quiet' && isRecentlyActive(c, now)) return false;
@@ -100,6 +108,7 @@ const COLUMNS = {
   verified: { get: verifiedSkillCount },
   video: { get: (c) => (hasVideo(c) ? 1 : 0) },
   applications: { get: (c) => applicationsOf(c)?.total ?? 0 },
+  referrals: { get: referralCountOf },
   active: { get: (c) => timeOf(c.lastActiveAt) }
 };
 
@@ -128,6 +137,8 @@ const SORT_LABELS = {
   'video:asc': 'no video résumé first',
   'applications:desc': 'most applications first',
   'applications:asc': 'fewest applications first',
+  'referrals:desc': 'most referrals first',
+  'referrals:asc': 'fewest referrals first',
   'active:desc': 'most recently seen first',
   'active:asc': 'longest inactive first'
 };
