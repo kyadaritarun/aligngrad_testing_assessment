@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, ShieldCheck, Check, Sparkles, Lock, AlertCircle, ArrowRight, TicketPercent } from 'lucide-react';
 import { checkCoupon, createPaymentOrder, getPaymentPlanStatus, openRazorpayCheckout } from '../services/paymentService';
 import { formatInr, planLengthText } from '../utils/format';
@@ -44,12 +45,13 @@ export default function PaymentModal({
 
   const current = offer || loadedOffer;
   const orderPlanType = current?.planType || planType;
-  const isStudent = orderPlanType === 'STUDENT_LIFETIME' || (!current && planType === 'STUDENT_LIFETIME');
+  const isStudent = user?.role === 'STUDENT' || orderPlanType.startsWith('STUDENT') || (!current && planType.startsWith('STUDENT'));
   const fullPrice = current?.amount != null ? formatInr(current.amount) : '';
   const packPrice = coupon ? formatInr(coupon.finalAmount) : fullPrice || 'Loading price…';
   const packCredits = current?.jobCredits ?? null;
-  // How long a recruiter plan's views and downloads last ('' when it has no end date).
-  const recruiterLength = current?.durationMonths ? planLengthText(current.durationMonths, 'RECRUITER') : '';
+  // How long a plan lasts ('' when it has no end date).
+  const studentLength = isStudent && current?.durationMonths ? planLengthText(current.durationMonths, 'STUDENT') : '';
+  const recruiterLength = !isStudent && current?.durationMonths ? planLengthText(current.durationMonths, 'RECRUITER') : '';
 
   const applyCoupon = async (event) => {
     event.preventDefault();
@@ -68,18 +70,18 @@ export default function PaymentModal({
 
   const planDetails = isStudent
     ? {
-        title: 'AlignGrade Student Pro',
-        subtitle: 'Lifetime Career Acceleration & Verified Opportunities',
-        badge: 'One-Time Payment • Lifetime Access',
+        title: current?.label ? `Student Pro — ${current.label}` : 'AlignGrade Student Pro',
+        subtitle: 'Career Acceleration & Verified Opportunities',
+        badge: studentLength ? `One-Time Payment • ${studentLength}` : 'One-Time Payment • Lifetime Access',
         price: packPrice,
-        billingLabel: 'One-time lifetime payment • Zero recurring fees',
+        billingLabel: studentLength ? `One-time payment • Active for ${studentLength}` : 'One-time lifetime payment • Zero recurring fees',
         features: [
           'Unlock job openings across the platform, including gated listings.',
           'Apply to eligible job opportunities.',
           'Access skill assessments and earn verified skill badges.',
           'Showcase verified skills to recruiters searching for matching talent.',
           'Discover relevant jobs, internships, and freelance gigs.',
-          'Keep premium access for life, with no recurring subscription fee.'
+          studentLength ? `Enjoy full Student Pro access for ${studentLength}.` : 'Keep premium access for life, with no recurring subscription fee.'
         ]
       }
     : {
@@ -135,17 +137,20 @@ export default function PaymentModal({
     }
   };
 
-  return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 backdrop-blur-xs dark:bg-black/60 animate-fade-in"
+  const portalTarget = typeof document !== 'undefined' ? (document.getElementById('root') || document.body) : null;
+  if (!portalTarget) return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[90] flex items-center justify-center p-4 sm:p-6 bg-[#0E1B3D]/45 backdrop-blur-xs dark:bg-black/60 animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget && !loading) {
           onClose();
         }
       }}
     >
-      <div 
-        className="bg-surface-container border border-outline-variant rounded-2xl md:rounded-3xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col md:flex-row relative animate-zoom-in"
+      <div
+        className="bg-surface-container border border-outline-variant rounded-2xl md:rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col md:flex-row relative animate-zoom-in"
         style={{
           boxShadow: '0 25px 50px -12px rgba(0, 53, 39, 0.25)'
         }}
@@ -273,7 +278,7 @@ export default function PaymentModal({
               </div>
               <div className="flex items-center justify-between text-on-surface">
                 <span className="text-on-surface-variant">Billing Type</span>
-                <span className="font-sans font-medium">{isStudent ? 'One-time Lifetime' : recruiterLength ? `One-time · lasts ${recruiterLength}` : packCredits ? `Pay-per-pack (${packCredits} jobs + ${packCredits} gigs)` : 'One-time'}</span>
+                <span className="font-sans font-medium">{isStudent ? (studentLength ? `One-time · ${studentLength}` : 'One-time Lifetime') : recruiterLength ? `One-time · lasts ${recruiterLength}` : packCredits ? `Pay-per-pack (${packCredits} jobs + ${packCredits} gigs)` : 'One-time'}</span>
               </div>
               <div className="flex items-center justify-between text-on-surface">
                 <span className="text-on-surface-variant">Taxes & Platform Fees</span>
@@ -323,6 +328,7 @@ export default function PaymentModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    portalTarget
   );
 }

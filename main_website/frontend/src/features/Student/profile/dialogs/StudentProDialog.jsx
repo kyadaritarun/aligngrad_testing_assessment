@@ -1,54 +1,82 @@
-import { useEffect, useState } from 'react';
-import { Check, Sparkles, TicketPercent, X } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowRight, CheckCircle2, Layers, Sparkles, X } from 'lucide-react';
+import PaymentModal from '../../../../components/PaymentModal';
 import { userMessage } from '../../../../services/apiClient';
-import { checkCoupon, createPaymentOrder, getPaymentPlanStatus, openRazorpayCheckout } from '../../../../services/paymentService';
-import { FREE_PLAN_GIG_LIMIT, FREE_PLAN_JOB_LIMIT } from '../../../../utils/jobAccess';
+import { getPaymentPlanStatus } from '../../../../services/paymentService';
 import { formatInr, formatLongDate, planLengthText } from '../../../../utils/format';
-import { BODY, GRADIENT, HEADING_FONT, INK, MUTED, PRIMARY } from '../profileTheme';
-import { Dialog, ErrorBanner, Spinner } from '../ui';
+import { FREE_PLAN_GIG_LIMIT, FREE_PLAN_JOB_LIMIT } from '../../../../utils/jobAccess';
+import { MUTED } from '../profileTheme';
+import { ErrorBanner, Spinner } from '../ui';
 
-function Point({ children, strong }) {
-  return (
-    <li className="flex gap-2.5">
-      <Check aria-hidden="true" className={`mt-0.5 size-[18px] shrink-0 ${strong ? 'text-[#0167F6]' : 'text-[#0F7A55]'}`} strokeWidth={2.5} />
-      <span>{children}</span>
-    </li>
-  );
+function studentPlanFeatures(offer, jobsCount) {
+  const durationLine = offer.durationMonths
+    ? `Active for ${planLengthText(offer.durationMonths, 'STUDENT')}`
+    : 'Lifetime Pro access (no expiry)';
+  return [
+    jobsCount > 0
+      ? `All ${jobsCount} jobs open now & every gig`
+      : 'All jobs, gigs & new openings',
+    'Apply to any role meeting bars',
+    'Verified badges shown to recruiters',
+    durationLine
+  ];
 }
 
-/** One Student Pro plan to pick: name, length and price. */
-function PlanOption({ offer, selected, onSelect }) {
+function FreePlanCard({ isPro }) {
+  const freeFeatures = [
+    'Skill tests & verified scores',
+    `Top ${FREE_PLAN_JOB_LIMIT} matched jobs & top ${FREE_PLAN_GIG_LIMIT} gigs`,
+    'Apply, pitch & track interviews'
+  ];
+
   return (
-    <label
-      className={`flex cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-2.5 ${
-        selected ? 'border-[#6378F9] bg-[#F4F6FE]' : 'border-[#DDE2EE] hover:border-[#B9C2DA]'
-      }`}
-    >
-      <input type="radio" name="student-pro-plan" checked={selected} onChange={onSelect} className="size-4 accent-[#6378F9]" />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className={`font-semibold ${INK}`}>{offer.label}</span>
-        <span className={`text-[13px] ${MUTED}`}>{planLengthText(offer.durationMonths, 'STUDENT')}</span>
+    <article className="relative flex flex-col justify-between gap-4 rounded-[14px] border border-[#E4E6EA] bg-[#F8FAFC] p-5">
+      <div className="flex flex-col gap-3.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-col gap-1">
+            <span className="text-[15.5px] font-bold text-[#023836]">Free</span>
+            <span className="inline-flex w-fit items-center rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#4B5563] border border-[#E4E6EA]">
+              Always free
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-baseline gap-1.5 border-b border-[#E4E6EA] pb-3.5">
+          <span className="text-[30px] font-bold leading-none tracking-tight tabular-nums text-[#023836]">
+            ₹0
+          </span>
+          <span className={`text-xs font-medium ${MUTED}`}>forever</span>
+        </div>
+
+        <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] text-[#374151]">
+          {freeFeatures.map((line) => (
+            <li key={line} className="flex items-start gap-2">
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#0F7A55]" aria-hidden="true" />
+              <span>{line}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <span className="inline-flex h-10 w-full items-center justify-center rounded-[8px] border border-[#D5D9E0] bg-white px-4 text-xs font-semibold text-[#4B5563]">
+        {isPro ? 'Included' : 'Your current plan'}
       </span>
-      <span className={`${HEADING_FONT} shrink-0 text-[17px] font-bold ${INK}`}>{formatInr(offer.amount)}</span>
-    </label>
+    </article>
   );
 }
 
 /**
- * Student Pro (design: Web — Student Pro dialog). The plans (each with its length: a number of
- * months or for life) and prices come from GET /payments/status, as AlignGrad admins set them;
- * "Pay" runs the existing Razorpay checkout. A timed plan's time adds to any Pro time left.
+ * Student Pro plan picker — styled identically to Recruiter's UpgradePlanModal,
+ * showing the Free plan alongside every active Student Pro tier.
+ * Clicking "Buy" opens PaymentModal (with coupon code box & Razorpay checkout).
  */
 export default function StudentProDialog({ token, user, profile, jobsCount, onUpgraded, onClose }) {
+  const titleId = useId();
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
-  const [chosen, setChosen] = useState(null); // planType
-  const [couponInput, setCouponInput] = useState('');
-  const [coupon, setCoupon] = useState(null); // { code, amountOff, finalAmount, planType }
-  const [couponBusy, setCouponBusy] = useState(false);
-  const [couponError, setCouponError] = useState('');
+  const [buying, setBuying] = useState(null);
 
   useEffect(() => {
     let alive = true;
@@ -61,212 +89,211 @@ export default function StudentProDialog({ token, user, profile, jobsCount, onUp
     };
   }, [token]);
 
+  useEffect(() => {
+    if (buying) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [buying, onClose]);
+
   const offers = Array.isArray(status?.offers) ? status.offers : [];
-  const offer = offers.find((item) => item.planType === chosen) || offers[0] || null;
-  const activeCoupon = coupon && coupon.planType === offer?.planType ? coupon : null;
   const isPro = status ? Boolean(status.isPremium) : profile?.plan === 'PREMIUM';
   const proUntil = isPro ? status?.planExpiresAt || null : null;
   const proForLife = Boolean(status && isPro && !proUntil);
-  const finalAmount = activeCoupon ? activeCoupon.finalAmount : offer?.amount;
-  const price = finalAmount != null ? formatInr(finalAmount) : '';
-
-  const selectPlan = (planType) => {
-    setChosen(planType);
-    if (coupon && coupon.planType !== planType) {
-      setCoupon(null);
-      setCouponError('');
-    }
-  };
-
-  const applyCoupon = async () => {
-    const code = couponInput.trim();
-    if (!offer || !code) return;
-    setCouponBusy(true);
-    setCouponError('');
-    try {
-      const result = await checkCoupon(token, offer.planType, code);
-      setCoupon({ ...result, planType: offer.planType });
-    } catch (err) {
-      setCoupon(null);
-      setCouponError(userMessage(err, 'This coupon could not be applied.'));
-    } finally {
-      setCouponBusy(false);
-    }
-  };
-
-  const clearCoupon = () => {
-    setCoupon(null);
-    setCouponInput('');
-    setCouponError('');
-  };
-
-  const pay = async () => {
-    if (!offer) return;
-    setPaying(true);
-    setError('');
-    try {
-      const order = await createPaymentOrder(token, offer.planType, activeCoupon?.code);
-      openRazorpayCheckout({
-        token,
-        order,
-        planType: offer.planType,
-        label: `Student Pro — ${offer.label}`,
-        user: { ...user, name: profile?.name, email: profile?.email || user?.email, phone: profile?.phone },
-        onSuccess: () => {
-          setPaying(false);
-          onUpgraded();
-        },
-        onFailure: (err) => {
-          console.error('[payments] Student Pro payment failed:', err);
-          setPaying(false);
-          setError(userMessage(err, 'The payment didn’t go through. Please try again.'));
-        },
-        onDismiss: () => setPaying(false)
-      });
-    } catch (err) {
-      setPaying(false);
-      setError(userMessage(err, 'We couldn’t start the payment. Please try again.'));
-    }
-  };
 
   const subtitle = proForLife
     ? 'Every job and gig is open to you, for life.'
     : proUntil
-      ? `Every job and gig is open to you until ${formatLongDate(proUntil)}. A new plan adds to that time.`
-      : 'Not just the ones at the top of your list. Pick how long you want Pro.';
+      ? `Active until ${formatLongDate(proUntil)} — choosing any plan below extends your Pro access.`
+      : 'Choose any plan below to continue with instant Razorpay checkout (and apply a coupon code).';
 
-  return (
-    <Dialog
-      title={isPro ? 'You’re on Student Pro' : 'See every job and gig on AlignGrad'}
-      subtitle={subtitle}
-      onClose={onClose}
-      busy={paying}
-      width="max-w-[760px]"
-      badge={
-        <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-[#F1ECFF] px-2.5 py-1 text-[12px] font-bold uppercase tracking-[0.04em] text-[#5B2AA6]">
-          <Sparkles aria-hidden="true" className="size-3.5" /> Student Pro
-        </span>
-      }
-    >
-      <ErrorBanner message={error} />
-      {loading ? (
-        <div className={`flex items-center justify-center gap-2 py-10 ${MUTED}`}>
-          <Spinner /> Loading plans…
-        </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <section aria-labelledby="plan-free" className={`flex flex-col gap-3.5 rounded-[14px] bg-[#F4F6FE] p-5 ${BODY}`}>
-            <div className="flex flex-col gap-0.5">
-              <h3 id="plan-free" className="m-0 text-[16px]">
-                <span className={`font-bold ${INK}`}>Free</span>
-              </h3>
-              <span className={`${HEADING_FONT} text-[26px] font-bold ${INK}`}>₹0</span>
-              <span className={MUTED}>For everyone, always</span>
-            </div>
-            <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-              <Point>Skill tests and your scores</Point>
-              <Point>
-                Your top {FREE_PLAN_JOB_LIMIT} matched jobs and top {FREE_PLAN_GIG_LIMIT} gigs
-              </Point>
-              <Point>Applying, pitching and interview updates</Point>
-            </ul>
-            <span className="mt-auto flex h-11 items-center justify-center rounded-[10px] border border-[#C9D1E3] bg-white font-semibold text-[#475373]">{isPro ? 'Included' : 'Your current plan'}</span>
-          </section>
-          <section aria-labelledby="plan-pro" className="relative flex flex-col gap-3.5 overflow-hidden rounded-[14px] border-2 border-[#6378F9] bg-white p-5">
-            <div className={`absolute inset-x-0 top-0 h-1 ${GRADIENT}`} aria-hidden="true" />
-            <div className="flex flex-col gap-0.5">
-              <h3 id="plan-pro" className="m-0 text-[16px]">
-                <span className={`font-bold ${INK}`}>Student Pro</span>
-              </h3>
-              <span className={MUTED}>One-time payment for the length you pick, no automatic renewal</span>
-            </div>
-            <ul className={`m-0 flex list-none flex-col gap-2.5 p-0 ${INK}`}>
-              <Point strong>Everything in Free</Point>
-              <Point strong>{jobsCount > 0 ? `All ${jobsCount} jobs open now, every gig, and every new one` : 'Every job and gig, and every new one'}</Point>
-              <Point strong>Apply to any job you meet the bars for</Point>
-            </ul>
-            {proForLife ? (
-              <span className="mt-auto flex h-11 items-center justify-center rounded-[10px] bg-[#E3F5EE] font-semibold text-[#0B5E41]">Your current plan, for life</span>
-            ) : offers.length === 0 ? (
-              <span role="alert" className="mt-auto text-[14px] font-medium text-[#B42318]">No Student Pro plans are on sale right now.</span>
-            ) : (
-              <>
-                <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-                  <legend className={`mb-1 text-[13px] font-semibold ${MUTED}`}>{proUntil ? 'Add more time' : 'Choose a plan'}</legend>
-                  {offers.map((item) => (
-                    <PlanOption key={item.planType} offer={item} selected={offer?.planType === item.planType} onSelect={() => selectPlan(item.planType)} />
-                  ))}
-                </fieldset>
-                <div className="flex flex-col gap-1.5 pt-1">
-                  <label htmlFor="student-coupon-code" className={`inline-flex items-center gap-1.5 text-[12.5px] font-semibold ${MUTED}`}>
-                    <TicketPercent aria-hidden="true" className="size-3.5" /> Have a coupon code?
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="student-coupon-code"
-                      type="text"
-                      value={couponInput}
-                      onChange={(e) => {
-                        setCouponInput(e.target.value);
-                        if (coupon) setCoupon(null);
-                        if (couponError) setCouponError('');
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          applyCoupon();
-                        }
-                      }}
-                      placeholder="Enter coupon code"
-                      maxLength={40}
-                      disabled={paying}
-                      className="min-w-0 flex-1 rounded-[8px] border border-[#DDE2EE] bg-white px-3 py-2 text-sm uppercase text-[#0E1B3D] placeholder:normal-case focus:border-[#6378F9] focus:outline-none focus:ring-2 focus:ring-[#6378F9]/20"
-                    />
-                    {activeCoupon ? (
-                      <button
-                        type="button"
-                        onClick={clearCoupon}
-                        disabled={paying}
-                        aria-label="Remove coupon"
-                        className="inline-flex shrink-0 items-center gap-1 rounded-[8px] border border-[#DDE2EE] bg-white px-3 py-2 text-xs font-semibold text-[#475373] hover:bg-[#F4F6FE]"
-                      >
-                        <X className="size-3.5" aria-hidden="true" />
-                        Remove
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={applyCoupon}
-                        disabled={couponBusy || paying || !couponInput.trim()}
-                        className="shrink-0 rounded-[8px] border border-[#DDE2EE] bg-[#F4F6FE] px-3.5 py-2 text-xs font-semibold text-[#0E1B3D] hover:bg-[#E8EEFF] disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {couponBusy ? 'Checking…' : 'Apply'}
-                      </button>
-                    )}
-                  </div>
-                  {activeCoupon && (
-                    <div className="flex items-center justify-between rounded-[8px] bg-[#E3F5EE] px-3 py-1.5 text-xs font-semibold text-[#0B5E41]">
-                      <span>{activeCoupon.code} applied · You save {formatInr(activeCoupon.amountOff)}</span>
-                      <span className="line-through opacity-75">{formatInr(offer.amount)}</span>
-                    </div>
-                  )}
-                  {couponError && (
-                    <span role="alert" className="text-xs font-medium text-[#B42318]">{couponError}</span>
-                  )}
+  const totalCards = 1 + offers.length;
+  const featuredIndex = offers.length > 1 ? offers.length - 1 : 0;
+  const gridCols = totalCards <= 2
+    ? 'grid-cols-1 md:grid-cols-2'
+    : totalCards === 3
+      ? 'grid-cols-1 md:grid-cols-3'
+      : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
+
+  const portalTarget = typeof document !== 'undefined' ? (document.getElementById('root') || document.body) : null;
+  if (!portalTarget) return null;
+
+  return createPortal(
+    <>
+      {!buying && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close Student Pro plans popup"
+            onClick={onClose}
+            className="absolute inset-0 bg-[#023836]/40 backdrop-blur-[2px]"
+          />
+
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            className="relative z-10 flex max-h-[90vh] w-full max-w-[1160px] flex-col overflow-hidden rounded-[16px] border border-[#E4E6EA] bg-[#F4F8F6] shadow-2xl"
+          >
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E4E6EA] bg-white px-6 py-4">
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[#E3F1EE] text-[#023836]">
+                  <Layers className="size-4" />
+                </span>
+                <div>
+                  <h2 id={titleId} className="m-0 text-[18px] leading-snug text-[#023836]">
+                    <span className="font-bold">
+                      {isPro ? 'You’re on Student Pro' : 'Upgrade to Student Pro'}
+                    </span>
+                  </h2>
+                  <p className={`m-0 text-[13px] ${MUTED}`}>{subtitle}</p>
                 </div>
-                <button type="button" onClick={pay} disabled={paying || !offer} className={`${PRIMARY} mt-auto h-11 w-full`}>
-                  {paying && <Spinner />}
-                  {paying ? 'Opening payment…' : `Pay ${price}`}
-                </button>
-              </>
-            )}
-          </section>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full border border-[#D5D9E0] bg-white text-[#4B5563] transition-colors hover:bg-[#F4F8F6] hover:text-[#023836]"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+              <ErrorBanner message={error} />
+
+              {loading ? (
+                <div className={`flex items-center justify-center gap-2 py-12 ${MUTED}`}>
+                  <Spinner /> Loading plans…
+                </div>
+              ) : proForLife ? (
+                <div className="flex flex-col items-center justify-center gap-2 rounded-[14px] border border-[#BFE0D8] bg-white p-8 text-center">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E3F5EE] px-3 py-1 text-xs font-bold uppercase tracking-wide text-[#0B5E41]">
+                    <Sparkles className="size-3.5" aria-hidden="true" />
+                    Student Pro · Lifetime
+                  </span>
+                  <p className="m-0 mt-1 text-base font-bold text-[#023836]">Your current plan, for life</p>
+                  <p className={`m-0 text-sm ${MUTED}`}>Every job, internship, and gig on AlignGrad is unlocked permanently for your account.</p>
+                </div>
+              ) : (
+                <div className={`grid gap-4 ${gridCols}`}>
+                  <FreePlanCard isPro={isPro} />
+
+                  {offers.map((offer, index) => {
+                    const isFeatured = index === featuredIndex && offers.length > 1;
+                    const features = studentPlanFeatures(offer, jobsCount);
+                    const lengthBadge = offer.durationMonths ? planLengthText(offer.durationMonths, 'STUDENT') : 'Lifetime';
+
+                    return (
+                      <article
+                        key={offer.planType}
+                        className={`relative flex flex-col justify-between gap-4 overflow-hidden rounded-[14px] bg-white p-5 transition-all duration-200 ${
+                          isFeatured
+                            ? 'border-2 border-[#0F7A55] shadow-[0_14px_34px_-22px_rgba(15,122,85,0.45)]'
+                            : 'border border-[#E4E6EA] shadow-[0_10px_28px_-24px_rgba(2,56,54,0.35)] hover:border-[#CBD5E1]'
+                        }`}
+                      >
+                        {isFeatured && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#E18EFF_0%,#707BFA_45%,#0167F6_100%)]"
+                          />
+                        )}
+
+                        <div className="flex flex-col gap-3.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex flex-col gap-1">
+                              <span className="text-[15.5px] font-bold text-[#023836]">{offer.label}</span>
+                              <span className="inline-flex w-fit items-center rounded-full bg-[#F4F8F6] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F7A55]">
+                                {lengthBadge}
+                              </span>
+                            </div>
+                            {isFeatured && (
+                              <span className="shrink-0 rounded-full bg-[#E3F1EE] px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-[#023836]">
+                                Best value
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-baseline gap-1.5 border-b border-[#EEF0F3] pb-3.5">
+                            <span className="text-[30px] font-bold leading-none tracking-tight tabular-nums text-[#023836]">
+                              {formatInr(offer.amount)}
+                            </span>
+                            <span className={`text-xs font-medium ${MUTED}`}>INR · one-time</span>
+                          </div>
+
+                          <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] text-[#374151]">
+                            {features.map((line) => (
+                              <li key={line} className="flex items-start gap-2">
+                                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#0F7A55]" aria-hidden="true" />
+                                <span>{line}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setBuying(offer)}
+                          className="inline-flex h-10 w-full items-center justify-between gap-2 rounded-[8px] bg-[#023836] px-4 font-(family-name:--font-headline) text-xs font-semibold leading-none text-white transition-colors hover:bg-[#03443F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F7A55]"
+                        >
+                          <span>Buy {offer.label}</span>
+                          <ArrowRight className="size-4" aria-hidden="true" />
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+
+              {!loading && !proForLife && offers.length === 0 && (
+                <div role="alert" className="mt-4 rounded-[12px] border border-[#E4E6EA] bg-white p-4">
+                  <span className="text-sm font-semibold text-[#B42318]">No Student Pro plans are on sale for your account right now.</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#E4E6EA] bg-white px-6 py-3 text-xs text-[#4B5563]">
+              <span>Pro unlocks every job &amp; gig. Recruiters still decide using your verified scores and profile.</span>
+              <span>Secure payment by Razorpay</span>
+            </div>
+          </div>
         </div>
       )}
-      <div className="flex flex-col gap-1 border-t border-[#EEF0F6] pt-4">
-        <span className={BODY}>Pro doesn’t change your skill scores. Recruiters still decide using your scores and profile.</span>
-        <span className={`text-[13px] ${MUTED}`}>Secure payment by Razorpay</span>
-      </div>
-    </Dialog>
+
+      {buying && (
+        <PaymentModal
+          isOpen
+          onClose={() => setBuying(null)}
+          planType={buying.planType}
+          offer={buying}
+          token={token}
+          user={{
+            ...user,
+            name: profile?.name || user?.name,
+            email: profile?.email || user?.email,
+            phone: profile?.phone || user?.phone
+          }}
+          onSuccess={() => {
+            setBuying(null);
+            onUpgraded();
+          }}
+          onFailure={(err) => {
+            console.error('[payments] Student Pro payment failed:', err);
+          }}
+        />
+      )}
+    </>,
+    portalTarget
   );
 }
