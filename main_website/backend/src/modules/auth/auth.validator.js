@@ -7,7 +7,8 @@ const signupSchema = {
       .min(6, 'Password must be at least 6 characters long')
       .regex(/^\S+$/, 'Password cannot contain spaces'),
     role: z.enum(['STUDENT', 'RECRUITER'], { errorMap: () => ({ message: "Role must be either 'STUDENT' or 'RECRUITER'" }) }),
-    name: z.string().trim().min(1, 'Name is required').max(100, 'Name must not exceed 100 characters')
+    name: z.string().trim().min(1, 'Name is required').max(100, 'Name must not exceed 100 characters'),
+    referralCode: z.string().trim().max(64).optional().nullable()
   })
 };
 

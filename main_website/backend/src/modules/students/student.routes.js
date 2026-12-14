@@ -4,6 +4,7 @@ const authMiddleware = require('../../middleware/auth');
 const { relaxedLimit, costlyLimit } = require('../../middleware/rateLimiter');
 const validate = require('../../middleware/validate');
 const studentController = require('./student.controller');
+const referralController = require('../referrals/referral.controller');
 const careerGoals = require('./careerGoals');
 const {
   saveCareerGoalsSchema,
@@ -39,5 +40,7 @@ router.get('/career-roles', authMiddleware, relaxedLimit, careerGoals.listCareer
 router.put('/career-goals', authMiddleware, relaxedLimit, validate(saveCareerGoalsSchema), careerGoals.saveCareerGoals);
 // Partner tie-up institutions fetched from learn.aligngrad for Institution Certificates.
 router.get('/institutions', authMiddleware, relaxedLimit, studentController.getPartnerInstitutions);
+// Referral wallet balance, .env reward config, referred friends & ledger.
+router.get('/referrals', authMiddleware, relaxedLimit, referralController.getStudentReferrals);
 
 module.exports = router;

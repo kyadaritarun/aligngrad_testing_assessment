@@ -1,8 +1,27 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, ShieldCheck, Check, Sparkles, Lock, AlertCircle, ArrowRight, TicketPercent } from 'lucide-react';
+import { X, ShieldCheck, Check, Sparkles, Lock, AlertCircle, ArrowRight, TicketPercent, Wallet } from 'lucide-react';
 import { checkCoupon, createPaymentOrder, getPaymentPlanStatus, openRazorpayCheckout } from '../services/paymentService';
 import { formatInr, planLengthText } from '../utils/format';
+
+const RAZORPAY_MIN_PAISE = 100; // ₹1 minimum for Razorpay when non-zero
+
+function previewWalletDeduction(afterCouponPaise, walletBalancePaise) {
+  const payableBeforeWallet = Math.max(0, Number(afterCouponPaise) || 0);
+  const available = Math.max(0, Number(walletBalancePaise) || 0);
+  if (payableBeforeWallet === 0 || available === 0) {
+    return { walletUsed: 0, finalPayable: payableBeforeWallet, clampedForGateway: false };
+  }
+  let walletUsed = Math.min(available, payableBeforeWallet);
+  let finalPayable = payableBeforeWallet - walletUsed;
+  let clampedForGateway = false;
+  if (finalPayable > 0 && finalPayable < RAZORPAY_MIN_PAISE && payableBeforeWallet >= RAZORPAY_MIN_PAISE) {
+    walletUsed = Math.max(0, payableBeforeWallet - RAZORPAY_MIN_PAISE);
+    finalPayable = payableBeforeWallet - walletUsed;
+    clampedForGateway = walletUsed > 0;
+  }
+  return { walletUsed, finalPayable, clampedForGateway };
+}
 
 export default function PaymentModal({
   isOpen,
@@ -11,6 +30,7 @@ export default function PaymentModal({
   // Optional server offer from GET /payments/status ({ planType, amount, jobCredits, label }).
   // Without one the modal loads it: prices are set by admins (sheet case 18), never built in.
   offer = null,
+  walletBalance: walletBalanceProp = null,
   // Optional reason the modal opened (e.g. the server's "free plan includes one gig" message).
   notice = '',
   token,
@@ -21,33 +41,57 @@ export default function PaymentModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [loadedOffer, setLoadedOffer] = useState(null);
+  const [loadedWallet, setLoadedWallet] = useState(null);
+  const [useWallet, setUseWallet] = useState(false);
   const [couponInput, setCouponInput] = useState('');
   const [coupon, setCoupon] = useState(null); // { code, amountOff, finalAmount } once applied
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponError, setCouponError] = useState('');
 
   useEffect(() => {
-    if (!isOpen || offer || !token) return undefined;
+    if (!isOpen) return;
+    setError(null);
+    setCoupon(null);
+    setCouponInput('');
+    setCouponError('');
+    setUseWallet(false);
+  }, [isOpen, planType]);
+
+  useEffect(() => {
+    if (!isOpen || !token || (offer && walletBalanceProp != null)) return undefined;
     let cancelled = false;
     getPaymentPlanStatus(token)
       .then((status) => {
-        if (!cancelled) setLoadedOffer(status?.offer || null);
+        if (cancelled) return;
+        if (!offer) setLoadedOffer(status?.offer || null);
+        if (typeof status?.walletBalance === 'number') {
+          setLoadedWallet(status.walletBalance);
+        }
       })
       .catch((err) => {
-        if (!cancelled) setError(err?.message || 'The price couldn’t be loaded. Try again.');
+        if (!cancelled && !offer) {
+          setError(err?.message || 'The price couldn’t be loaded. Try again.');
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [isOpen, offer, token]);
+  }, [isOpen, offer, walletBalanceProp, token]);
 
   if (!isOpen) return null;
 
   const current = offer || loadedOffer;
   const orderPlanType = current?.planType || planType;
   const isStudent = user?.role === 'STUDENT' || orderPlanType.startsWith('STUDENT') || (!current && planType.startsWith('STUDENT'));
+  const availableWallet = isStudent ? Math.max(0, Number(walletBalanceProp ?? loadedWallet ?? 0)) : 0;
   const fullPrice = current?.amount != null ? formatInr(current.amount) : '';
-  const packPrice = coupon ? formatInr(coupon.finalAmount) : fullPrice || 'Loading price…';
+  const amountAfterCoupon = coupon ? coupon.finalAmount : (current?.amount ?? null);
+  const walletCalc = (useWallet && amountAfterCoupon != null)
+    ? previewWalletDeduction(amountAfterCoupon, availableWallet)
+    : { walletUsed: 0, finalPayable: amountAfterCoupon ?? 0, clampedForGateway: false };
+  const finalDuePaise = amountAfterCoupon != null ? walletCalc.finalPayable : null;
+  const packPrice = finalDuePaise != null ? formatInr(finalDuePaise) : fullPrice || 'Loading price…';
+  const walletCoversAll = isStudent && useWallet && finalDuePaise === 0 && walletCalc.walletUsed > 0;
   const packCredits = current?.jobCredits ?? null;
   // How long a plan lasts ('' when it has no end date).
   const studentLength = isStudent && current?.durationMonths ? planLengthText(current.durationMonths, 'STUDENT') : '';
@@ -107,10 +151,17 @@ export default function PaymentModal({
       setLoading(true);
       setError(null);
 
-      // 1. Request backend to create Razorpay Order
-      const order = await createPaymentOrder(token, orderPlanType, coupon?.code);
+      // 1. Request backend to create order (or unlock immediately when wallet covers 100%)
+      const order = await createPaymentOrder(token, orderPlanType, coupon?.code, useWallet && availableWallet > 0);
 
-      // 2. Launch Razorpay standard checkout popup
+      if (order.paidWithWallet) {
+        setLoading(false);
+        if (onSuccess) onSuccess(order);
+        onClose();
+        return;
+      }
+
+      // 2. Launch Razorpay standard checkout popup for remaining payable amount
       openRazorpayCheckout({
         token,
         order,
@@ -236,15 +287,65 @@ export default function PaymentModal({
                   INR
                 </span>
               </div>
-              {coupon && fullPrice && (
-                <div className="mt-1 text-xs font-sans text-on-surface-variant">
-                  <span className="line-through">{fullPrice}</span> · {coupon.code}: {formatInr(coupon.amountOff)} off
+              {(coupon || walletCalc.walletUsed > 0) && fullPrice && (
+                <div className="mt-1.5 flex flex-col gap-0.5 text-xs font-sans text-on-surface-variant">
+                  <div>
+                    Plan price: <span className="line-through">{fullPrice}</span>
+                  </div>
+                  {coupon && (
+                    <div className="text-emerald-700 dark:text-emerald-400">
+                      Coupon {coupon.code}: -{formatInr(coupon.amountOff)}
+                    </div>
+                  )}
+                  {walletCalc.walletUsed > 0 && (
+                    <div className="text-emerald-700 dark:text-emerald-400">
+                      Referral Wallet applied: -{formatInr(walletCalc.walletUsed)}
+                    </div>
+                  )}
                 </div>
               )}
               <div className="mt-1 text-xs font-sans text-on-surface-variant">
                 {planDetails.billingLabel}
               </div>
             </div>
+
+            {isStudent && availableWallet > 0 && (
+              <label
+                htmlFor="use-referral-wallet"
+                className={`mb-4 flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors ${
+                  useWallet
+                    ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
+                    : 'border-outline-variant bg-surface-container hover:border-emerald-400/70'
+                }`}
+              >
+                <input
+                  id="use-referral-wallet"
+                  type="checkbox"
+                  checked={useWallet}
+                  disabled={loading || !current}
+                  onChange={(e) => setUseWallet(e.target.checked)}
+                  className="mt-0.5 size-4 accent-emerald-700"
+                />
+                <div className="min-w-0 flex-1 text-xs font-sans">
+                  <div className="flex items-center justify-between gap-2 font-semibold text-on-surface">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Wallet className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                      Use Referral Wallet
+                    </span>
+                    <span className="text-emerald-700 dark:text-emerald-400 tabular-nums">
+                      {formatInr(availableWallet)} available
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-on-surface-variant">
+                    {useWallet && walletCalc.walletUsed > 0
+                      ? walletCoversAll
+                        ? `Covers the full ${formatInr(walletCalc.walletUsed)} — instant unlock, no Razorpay needed.`
+                        : `Applies ${formatInr(walletCalc.walletUsed)} from your wallet.${walletCalc.clampedForGateway ? ' (₹1 minimum applies for Razorpay.)' : ''}`
+                      : 'Apply your referral & welcome bonus balance to reduce this payment.'}
+                  </p>
+                </div>
+              </label>
+            )}
 
             {/* Coupon code (sheet case 5): checked again by the server when the order is made */}
             <form onSubmit={applyCoupon} className="mb-4 flex flex-col gap-1.5">
@@ -304,12 +405,16 @@ export default function PaymentModal({
               {loading ? (
                 <>
                   <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Opening Razorpay Gateway...</span>
+                  <span>{walletCoversAll ? 'Unlocking Student Pro...' : 'Opening Razorpay Gateway...'}</span>
                 </>
               ) : (
                 <>
                   <Lock className="w-4 h-4" />
-                  <span>Pay {planDetails.price} with Razorpay</span>
+                  <span>
+                    {walletCoversAll
+                      ? 'Unlock Now with Wallet (₹0 due)'
+                      : `Pay ${planDetails.price} with Razorpay`}
+                  </span>
                   <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
                 </>
               )}

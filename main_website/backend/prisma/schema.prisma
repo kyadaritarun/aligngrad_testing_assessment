@@ -48,17 +48,22 @@ model User {
   lastVerificationSent  DateTime? @db.Timestamptz(3)
   pendingName           String?
   pendingPasswordHash   String?
+  pendingReferralCode   String?
 
-  // Subscription & Payments
+  // Subscription, Payments & Referral Wallet (in paise: 100 = ₹1)
   plan            String               @default("FREE")
   planPurchasedAt DateTime?            @db.Timestamptz(3)
   // When a timed Student Pro plan ends (Package.durationMonths). Null with plan PREMIUM = for life.
   planExpiresAt   DateTime?            @db.Timestamptz(3)
+  walletBalance   Int                  @default(0)
   payments        PaymentTransaction[]
 
-  profile        Profile?
-  company        Company?
-  supportTickets SupportTicket[]
+  profile            Profile?
+  company            Company?
+  supportTickets     SupportTicket[]
+  referralsMade      Referral[]          @relation("ReferralsMade")
+  referralReceived   Referral?           @relation("ReferralReceived")
+  walletTransactions WalletTransaction[]
 }
 
 model Profile {
@@ -693,9 +698,10 @@ model PaymentTransaction {
   status    String // "CREATED" | "PAID" | "FAILED"
   // What this purchase grants, copied from the Package when the order was made, so editing a
   // package later doesn't change past purchases: { premium, jobCredits, profileViews, profileDownloads }.
-  grants    Json?
-  couponId  String? // Coupon.id when a coupon was applied
-  discount  Int? // paise taken off by the coupon (amount is after the discount)
+  grants     Json?
+  couponId   String? // Coupon.id when a coupon was applied
+  discount   Int? // paise taken off by the coupon (amount is after coupon + wallet)
+  walletUsed Int?      @default(0) // paise paid using the caller's referral wallet balance
   paidAt     DateTime? @db.Timestamptz(3) // when the payment was verified
   validUntil DateTime? @db.Timestamptz(3) // when what it grants ends (grants.durationMonths); null = no end
   createdAt DateTime @default(now()) @db.Timestamptz(3)
@@ -776,6 +782,48 @@ model SupportMessage {
   createdAt DateTime      @default(now()) @db.Timestamptz(3)
 
   @@index([ticketId, createdAt])
+}
+
+// --- Referral Bonus & Wallet Ledger ---
+// Monetary amounts are stored in integer paise (100 paise = ₹1).
+// Reward amounts are configured in backend .env and snapshotted onto each Referral row.
+
+model Referral {
+  id                  String    @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  referrerUserId      String
+  referrer            User      @relation("ReferralsMade", fields: [referrerUserId], references: [id], onDelete: Cascade)
+  referredUserId      String    @unique
+  referred            User      @relation("ReferralReceived", fields: [referredUserId], references: [id], onDelete: Cascade)
+  referralCode        String
+  referrerRewardPaise Int       @default(0)
+  refereeRewardPaise  Int       @default(0)
+  // "CREDITED" once verified and wallet credited; "REVOKED" if ever voided manually.
+  status              String    @default("CREDITED")
+  creditedAt          DateTime? @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([referrerUserId, createdAt])
+}
+
+model WalletTransaction {
+  id                String   @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // "CREDIT" | "DEBIT"
+  direction         String
+  // "REFERRAL_BONUS" | "WELCOME_BONUS" | "PLAN_PURCHASE"
+  type              String
+  amountPaise       Int
+  balanceAfterPaise Int
+  // "REFERRAL" | "PAYMENT"
+  referenceType     String
+  referenceId       String
+  description       String   @default("")
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, type, referenceId])
+  @@index([userId, createdAt])
 }
 
 // ---------------------------------------------------------------------------

@@ -3,8 +3,9 @@ const Razorpay = require('razorpay');
 const { prisma } = require('../../infrastructure/database');
 const env = require('../../config/env');
 const { getPackage, grantsOf, listPackages, offerForRole, offersForRole, addMonths, premiumState, premiumAfterPurchase } = require('./plans');
-const { priceWithCoupon } = require('./coupons');
+const { priceWithCoupon, MIN_AMOUNT } = require('./coupons');
 const { companyAllowance } = require('../recruiters/profileAllowance');
+const { recordWalletPlanDebit } = require('../referrals/referral.service');
 
 const PAYMENTS_NOT_CONFIGURED = 'Payments are not configured on the server. Please contact support.';
 
@@ -15,6 +16,46 @@ const getRazorpayInstance = () => new Razorpay({
   key_id: env.RAZORPAY_KEY_ID,
   key_secret: env.RAZORPAY_KEY_SECRET
 });
+
+/** Compute wallet deduction (paise) respecting Razorpay's ₹1 minimum when paying a non-zero remainder. */
+function computeWalletUsage(afterCouponPaise, walletBalancePaise) {
+  const payableBeforeWallet = Math.max(0, Number(afterCouponPaise) || 0);
+  const available = Math.max(0, Number(walletBalancePaise) || 0);
+  if (payableBeforeWallet === 0 || available === 0) {
+    return { walletUsed: 0, finalPayable: payableBeforeWallet };
+  }
+  let walletUsed = Math.min(available, payableBeforeWallet);
+  let finalPayable = payableBeforeWallet - walletUsed;
+  if (finalPayable > 0 && finalPayable < MIN_AMOUNT && payableBeforeWallet >= MIN_AMOUNT) {
+    walletUsed = Math.max(0, payableBeforeWallet - MIN_AMOUNT);
+    finalPayable = payableBeforeWallet - walletUsed;
+  }
+  return { walletUsed, finalPayable };
+}
+exports.computeWalletUsage = computeWalletUsage;
+
+/** Shared grant logic inside a payment transaction (both instant wallet checkout and Razorpay verify). */
+async function applyPaidPlanGrants(tx, { userId, orderId, grants, couponId, discount, now }) {
+  if (grants.premium) {
+    const buyer = await tx.user.findUnique({ where: { id: userId }, select: { plan: true, planExpiresAt: true } });
+    await tx.user.update({
+      where: { id: userId },
+      data: { ...premiumAfterPurchase(buyer, grants.durationMonths, now), planPurchasedAt: now }
+    });
+  }
+  if (grants.jobCredits) {
+    await tx.company.update({
+      where: { userId },
+      data: { jobPostingQuota: { increment: grants.jobCredits } }
+    });
+  }
+  if (couponId) {
+    await tx.couponRedemption.createMany({
+      data: [{ couponId, userId, orderId, amountOff: discount || 0 }],
+      skipDuplicates: true
+    });
+  }
+}
 
 /** Razorpay checkout signature: HMAC-SHA256(order_id|payment_id), compared in constant time. */
 function isValidSignature(orderId, paymentId, signature) {
@@ -86,11 +127,7 @@ exports.checkCoupon = async (req, res) => {
  */
 exports.createOrder = async (req, res) => {
   try {
-    if (!isConfigured()) {
-      return res.status(503).json({ error: PAYMENTS_NOT_CONFIGURED });
-    }
-
-    const { planType, couponCode } = req.body;
+    const { planType, couponCode, useWallet = false } = req.body;
     const plan = await getPackage(planType);
     if (!plan || !plan.purchasable || !plan.active) {
       return res.status(400).json({ error: 'This package isn’t available.' });
@@ -98,8 +135,11 @@ exports.createOrder = async (req, res) => {
     if (plan.role !== req.user.role) {
       return res.status(403).json({ error: 'This plan is not available for your account type.' });
     }
+    const buyer = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { plan: true, planExpiresAt: true, walletBalance: true }
+    });
     if (plan.premium && req.user.role === 'STUDENT') {
-      const buyer = await prisma.user.findUnique({ where: { id: req.user.id }, select: { plan: true, planExpiresAt: true } });
       const state = premiumState(buyer);
       if (state.premium && !state.expiresAt) {
         return res.status(409).json({ error: 'You already have Student Pro for life.' });
@@ -113,15 +153,92 @@ exports.createOrder = async (req, res) => {
     }
 
     // A coupon is checked again here: the client's price is never trusted (sheet case 5).
-    let amount = plan.amount;
+    let amountAfterCoupon = plan.amount;
     let coupon = null;
     let discount = null;
     if (couponCode) {
       const priced = await priceWithCoupon(prisma, { code: couponCode, user: req.user, pkg: plan });
       if (priced.error) return res.status(400).json({ error: priced.error });
       ({ coupon } = priced);
-      amount = priced.finalAmount;
+      amountAfterCoupon = priced.finalAmount;
       discount = priced.amountOff;
+    }
+
+    // Only STUDENT accounts have referral wallets; calculate exact paise split server-side.
+    const availableWallet = req.user.role === 'STUDENT' ? Math.max(0, buyer?.walletBalance ?? 0) : 0;
+    const { walletUsed, finalPayable } = useWallet
+      ? computeWalletUsage(amountAfterCoupon, availableWallet)
+      : { walletUsed: 0, finalPayable: amountAfterCoupon };
+
+    const grants = grantsOf(plan);
+
+    // 100% covered by wallet (+ optional coupon): fulfill immediately without calling Razorpay.
+    if (finalPayable === 0) {
+      const now = new Date();
+      const walletOrderId = `wallet_${crypto.randomBytes(10).toString('hex')}`;
+      const validUntil = grants.durationMonths ? addMonths(now, grants.durationMonths) : null;
+
+      const debitResult = await prisma.$transaction(async (tx) => {
+        const debit = await recordWalletPlanDebit(tx, {
+          userId: req.user.id,
+          amountPaise: walletUsed,
+          orderId: walletOrderId,
+          planLabel: plan.label || planType
+        });
+
+        await tx.paymentTransaction.create({
+          data: {
+            userId: req.user.id,
+            orderId: walletOrderId,
+            paymentId: walletOrderId,
+            amount: 0,
+            walletUsed,
+            currency: plan.currency,
+            planType,
+            status: 'PAID',
+            grants,
+            couponId: coupon?.id || null,
+            discount,
+            paidAt: now,
+            validUntil
+          }
+        });
+
+        await applyPaidPlanGrants(tx, {
+          userId: req.user.id,
+          orderId: walletOrderId,
+          grants,
+          couponId: coupon?.id || null,
+          discount,
+          now
+        });
+
+        return debit;
+      });
+
+      const refreshed = await prisma.user.findUnique({
+        where: { id: req.user.id },
+        select: { plan: true, planExpiresAt: true, walletBalance: true }
+      });
+      const state = premiumState(refreshed);
+
+      return res.status(201).json({
+        paidWithWallet: true,
+        orderId: walletOrderId,
+        amount: 0,
+        walletUsed,
+        walletBalance: refreshed?.walletBalance ?? debitResult.walletBalance ?? 0,
+        currency: plan.currency,
+        planType,
+        discount,
+        plan: state.premium ? 'PREMIUM' : 'FREE',
+        planExpiresAt: state.expiresAt,
+        message: 'Plan unlocked using your referral wallet!'
+      });
+    }
+
+    if (!isConfigured()) {
+      return res.status(503).json({ error: PAYMENTS_NOT_CONFIGURED });
     }
 
     const razorpay = getRazorpayInstance();
@@ -129,13 +246,14 @@ exports.createOrder = async (req, res) => {
     const receipt = `rcpt_${shortUserId}_${Date.now()}`.slice(0, 40);
 
     const order = await razorpay.orders.create({
-      amount,
+      amount: finalPayable,
       currency: plan.currency,
       receipt,
       notes: {
         userId: req.user.id,
         userRole: req.user.role,
         planType,
+        ...(walletUsed > 0 ? { walletUsed: String(walletUsed) } : {}),
         ...(coupon ? { couponCode: coupon.code } : {})
       }
     });
@@ -144,25 +262,31 @@ exports.createOrder = async (req, res) => {
       data: {
         userId: req.user.id,
         orderId: order.id,
-        amount,
+        amount: finalPayable,
+        walletUsed,
         currency: plan.currency,
         planType,
         status: 'CREATED',
-        grants: grantsOf(plan), // what this purchase gives, fixed now (sheet case 18)
+        grants, // what this purchase gives, fixed now (sheet case 18)
         couponId: coupon?.id || null,
         discount
       }
     });
 
     return res.status(201).json({
+      paidWithWallet: false,
       orderId: order.id,
       amount: order.amount,
+      walletUsed,
       currency: order.currency,
       keyId: env.RAZORPAY_KEY_ID,
       planType,
       discount
     });
   } catch (err) {
+    if (err.code === 'WALLET_INSUFFICIENT') {
+      return res.status(409).json({ error: err.message });
+    }
     console.error('[Payment] Error creating order:', err);
     return res.status(500).json({ error: 'Failed to initiate payment order with gateway' });
   }
@@ -219,27 +343,23 @@ exports.verifyPayment = async (req, res) => {
         });
         if (claimed.count !== 1) return false; // a concurrent request got here first
 
-        if (grants.premium) {
-          // Time is added to any Pro time left; a lifetime plan stays for life.
-          const buyer = await tx.user.findUnique({ where: { id: req.user.id }, select: { plan: true, planExpiresAt: true } });
-          await tx.user.update({
-            where: { id: req.user.id },
-            data: { ...premiumAfterPurchase(buyer, grants.durationMonths, now), planPurchasedAt: now }
+        if ((transaction.walletUsed || 0) > 0) {
+          await recordWalletPlanDebit(tx, {
+            userId: req.user.id,
+            amountPaise: transaction.walletUsed,
+            orderId,
+            planLabel: plan.label || transaction.planType
           });
         }
-        if (grants.jobCredits) {
-          await tx.company.update({
-            where: { userId: req.user.id },
-            data: { jobPostingQuota: { increment: grants.jobCredits } }
-          });
-        }
-        // The coupon is used up only now that the payment went through (sheet case 5).
-        if (transaction.couponId) {
-          await tx.couponRedemption.createMany({
-            data: [{ couponId: transaction.couponId, userId: req.user.id, orderId, amountOff: transaction.discount || 0 }],
-            skipDuplicates: true
-          });
-        }
+
+        await applyPaidPlanGrants(tx, {
+          userId: req.user.id,
+          orderId,
+          grants,
+          couponId: transaction.couponId,
+          discount: transaction.discount,
+          now
+        });
         return true;
       });
     }
@@ -253,7 +373,7 @@ exports.verifyPayment = async (req, res) => {
       }
     }
 
-    const account = await prisma.user.findUnique({ where: { id: req.user.id }, select: { plan: true, planExpiresAt: true } });
+    const account = await prisma.user.findUnique({ where: { id: req.user.id }, select: { plan: true, planExpiresAt: true, walletBalance: true } });
     const state = premiumState(account);
     return res.json({
       success: true,
@@ -261,9 +381,13 @@ exports.verifyPayment = async (req, res) => {
       message: granted ? 'Payment verified and plan upgraded successfully!' : 'This payment was already verified.',
       plan: state.premium ? 'PREMIUM' : 'FREE',
       planExpiresAt: state.expiresAt,
+      walletBalance: account?.walletBalance ?? 0,
       quotaInfo: grants.jobCredits ? await buildQuotaInfo(req.user.id) : null
     });
   } catch (err) {
+    if (err.code === 'WALLET_INSUFFICIENT') {
+      return res.status(409).json({ error: err.message });
+    }
     console.error('[Payment] Error verifying payment:', err);
     return res.status(500).json({ error: 'Server error during payment verification' });
   }
@@ -277,7 +401,7 @@ exports.getPlanStatus = async (req, res) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.id },
-      select: { id: true, email: true, role: true, plan: true, planPurchasedAt: true, planExpiresAt: true }
+      select: { id: true, email: true, role: true, plan: true, planPurchasedAt: true, planExpiresAt: true, walletBalance: true }
     });
 
     if (!user) {
@@ -286,12 +410,15 @@ exports.getPlanStatus = async (req, res) => {
 
     // A timed Student Pro plan counts only until its end date.
     const state = premiumState(user);
+    const walletBalance = user.role === 'STUDENT' ? Math.max(0, user.walletBalance ?? 0) : 0;
     return res.json({
       plan: state.premium ? 'PREMIUM' : 'FREE',
       planPurchasedAt: user.planPurchasedAt,
       planExpiresAt: state.expiresAt, // null = for life (or not premium)
       isPremium: state.premium,
       role: user.role,
+      walletBalance,
+      walletBalanceInr: Math.round(walletBalance / 100),
       // Recruiters: the plans bought that still count now, with when each ends (null = no end).
       currentPlans: user.role === 'RECRUITER' ? await currentPlans(user.id) : null,
       offer: await offerForRole(user.role),
@@ -322,6 +449,8 @@ exports.getPaymentHistory = async (req, res) => {
         planType: row.planType,
         label: packages.find((pkg) => pkg.code === row.planType)?.label || row.planType,
         amount: row.amount,
+        walletUsed: row.walletUsed || 0,
+        discount: row.discount || 0,
         currency: row.currency,
         status: row.status,
         paidAt: row.updatedAt,

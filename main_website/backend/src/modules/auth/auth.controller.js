@@ -4,11 +4,12 @@ const { prisma } = require('../../infrastructure/database');
 const { recordFailedAttempt, resetFailedAttempts, lockSignupCode } = require('../../middleware/rateLimiter');
 const env = require('../../config/env');
 const { passwordResetService, emailVerificationService } = require('./services');
+const { normalizeReferralCode, creditReferralIfEligible } = require('../referrals/referral.service');
 const { sendError } = require('../../shared/http/sendError');
 const { googleTokenProblem } = require('./googleToken');
 
 exports.signup = async (req, res) => {
-  const { email, password, role, name } = req.body;
+  const { email, password, role, name, referralCode } = req.body;
   if (!email || !password || !role || !name) {
     return res.status(400).json({ error: 'Please provide all required fields: name, email, password, and role' });
   }
@@ -18,7 +19,8 @@ exports.signup = async (req, res) => {
       email,
       password,
       role,
-      name
+      name,
+      referralCode
     });
 
     res.status(200).json({
@@ -177,11 +179,12 @@ exports.googleAuth = async (req, res) => {
     }
 
     const normalizedEmail = String(email).toLowerCase().trim();
+    const cleanIncomingRef = requestedRole === 'STUDENT' ? normalizeReferralCode(req.body.referralCode) : null;
     let user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     let isNewUser = false;
 
     if (!user) {
-      // Create new user for first-time Google sign-up
+      // Create new user + profile/company + any eligible referral bonus atomically
       isNewUser = true;
       const count = await prisma.user.count({
         where: { role: requestedRole }
@@ -192,35 +195,46 @@ exports.googleAuth = async (req, res) => {
       // Hashed dummy password for OAuth user
       const hashedPassword = await bcrypt.hash(`oauth_google_${sub}_${Date.now()}`, 10);
 
-      user = await prisma.user.create({
-        data: {
-          email: normalizedEmail,
-          password: hashedPassword,
-          role: requestedRole,
-          regNo,
-          emailVerified: true
-        }
-      });
-
-      if (user.role === 'STUDENT') {
-        await prisma.profile.create({
+      user = await prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
           data: {
-            userId: user.id,
-            name: name || 'Candidate',
             email: normalizedEmail,
-            profilePic: picture || '',
-            skills: []
+            password: hashedPassword,
+            role: requestedRole,
+            regNo,
+            emailVerified: true
           }
         });
-      } else {
-        await prisma.company.create({
-          data: {
-            userId: user.id,
-            name: name || 'Recruiter Company',
-            verified: false
+
+        if (created.role === 'STUDENT') {
+          await tx.profile.create({
+            data: {
+              userId: created.id,
+              name: name || 'Candidate',
+              email: normalizedEmail,
+              profilePic: picture || '',
+              skills: []
+            }
+          });
+          if (cleanIncomingRef) {
+            await creditReferralIfEligible(tx, {
+              newUserId: created.id,
+              newUserEmail: normalizedEmail,
+              newUserRole: created.role,
+              referralCode: cleanIncomingRef
+            });
           }
-        });
-      }
+        } else {
+          await tx.company.create({
+            data: {
+              userId: created.id,
+              name: name || 'Recruiter Company',
+              verified: false
+            }
+          });
+        }
+        return created;
+      });
     }
 
     // Role check if existing user attempts to log into the wrong portal
@@ -233,15 +247,48 @@ exports.googleAuth = async (req, res) => {
     }
 
     if (!isNewUser && user.emailVerified === false) {
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          emailVerified: true,
-          verificationPinHash: null,
-          verificationPinExpiry: null,
-          verificationAttempts: 0,
-          verificationResends: 0
+      const effectiveRef = user.role === 'STUDENT'
+        ? (user.pendingReferralCode || cleanIncomingRef)
+        : null;
+      const displayName = user.pendingName || name || (user.role === 'STUDENT' ? 'Candidate' : 'Recruiter Company');
+
+      user = await prisma.$transaction(async (tx) => {
+        const verified = await tx.user.update({
+          where: { id: user.id },
+          data: {
+            emailVerified: true,
+            verificationPinHash: null,
+            verificationPinExpiry: null,
+            verificationAttempts: 0,
+            verificationResends: 0,
+            pendingName: null,
+            pendingReferralCode: null
+          }
+        });
+
+        if (verified.role === 'STUDENT') {
+          const existingProfile = await tx.profile.findUnique({ where: { userId: verified.id } });
+          if (!existingProfile) {
+            await tx.profile.create({
+              data: {
+                userId: verified.id,
+                name: displayName,
+                email: normalizedEmail,
+                profilePic: picture || '',
+                skills: []
+              }
+            });
+          }
+          if (effectiveRef) {
+            await creditReferralIfEligible(tx, {
+              newUserId: verified.id,
+              newUserEmail: normalizedEmail,
+              newUserRole: verified.role,
+              referralCode: effectiveRef
+            });
+          }
         }
+        return verified;
       });
     }
 

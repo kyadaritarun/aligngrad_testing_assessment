@@ -836,7 +836,17 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
               />
             )}
 
-            {activeTab === 'referrals' && <ReferralPage profile={profileData} goToTab={goToTab} />}
+            {activeTab === 'referrals' && (
+              <ReferralPage
+                token={token}
+                user={user}
+                profile={profileData}
+                isPremium={isPremium}
+                jobsCount={jobs.length}
+                goToTab={goToTab}
+                onPlanUpgraded={() => fetchProfileAndJobs({ silent: true })}
+              />
+            )}
 
             {activeTab === 'careerGoal' && (
               <CareerGoalPage token={token} onSaved={() => fetchProfileAndJobs({ silent: true })} onTakeTest={openTest} />

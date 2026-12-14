@@ -42,7 +42,9 @@ const mockDb = {
   courses: [],
   courseEnrollments: [],
   supportTickets: [],
-  supportMessages: []
+  supportMessages: [],
+  referrals: [],
+  walletTransactions: []
 };
 
 module.exports = { mockDb };

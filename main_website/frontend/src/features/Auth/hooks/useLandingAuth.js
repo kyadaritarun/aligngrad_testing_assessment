@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { apiFetch, userMessage } from '../../../services/apiClient';
 import { isSignedInPagePath } from '../../../app/tabRoutes';
+import { captureReferralFromUrl, clearStoredReferralCode } from '../../../utils/referralStorage';
+import { previewReferralCode } from '../../../services/referralService';
 
 /** Sign-up asks for 8+ characters (the form promises it); the API itself accepts 6+. */
 export const SIGNUP_MIN_PASSWORD = 8;
@@ -49,6 +51,26 @@ export default function useLandingAuth({ role, setToken, setUser, initialAuthMod
   const [verificationEmail, setVerificationEmail] = useState('');
   const [isVerificationOpen, setIsVerificationOpen] = useState(false);
   const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
+  const [referralCode, setReferralCode] = useState(() => (role === 'STUDENT' ? captureReferralFromUrl() : null));
+  const [referralPreview, setReferralPreview] = useState(null);
+
+  useEffect(() => {
+    if (role !== 'STUDENT' || !referralCode) {
+      setReferralPreview(null);
+      return undefined;
+    }
+    let alive = true;
+    previewReferralCode(referralCode).then((preview) => {
+      if (alive && preview?.valid) {
+        setReferralPreview(preview);
+      } else if (alive) {
+        setReferralPreview(null);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [role, referralCode]);
 
   // Follow route changes such as /candidate/login ↔ /candidate/signup.
   if (syncedInitialMode !== initialAuthMode) {
@@ -60,6 +82,11 @@ export default function useLandingAuth({ role, setToken, setUser, initialAuthMod
   const wrongPortal = WRONG_PORTAL[role];
 
   const completeSignIn = (data) => {
+    if (role === 'STUDENT') {
+      clearStoredReferralCode();
+      setReferralCode(null);
+      setReferralPreview(null);
+    }
     if (setToken) setToken(data.token);
     if (setUser) setUser(data.user);
     // Signing in on a page's address (/jobs, /support, …) stays there; anything else starts at the dashboard.
@@ -100,7 +127,13 @@ export default function useLandingAuth({ role, setToken, setUser, initialAuthMod
     const cleanEmail = fields.email.toLowerCase().trim();
     const payload = isLogin
       ? { email: cleanEmail, password, role }
-      : { email: cleanEmail, password, role, name: fields.name.trim() };
+      : {
+          email: cleanEmail,
+          password,
+          role,
+          name: fields.name.trim(),
+          ...(role === 'STUDENT' && referralCode ? { referralCode } : {})
+        };
 
     try {
       const res = await apiFetch(isLogin ? '/auth/login' : '/auth/signup', { method: 'POST', json: payload });
@@ -162,6 +195,7 @@ export default function useLandingAuth({ role, setToken, setUser, initialAuthMod
     submit,
     switchMode,
     openAuth,
+    referral: role === 'STUDENT' ? { code: referralCode, preview: referralPreview } : null,
     google: { onSuccess: completeSignIn, onError: setError },
     verification: {
       isOpen: isVerificationOpen,

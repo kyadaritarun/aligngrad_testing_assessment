@@ -8,6 +8,7 @@ const generateHexId = () => crypto.randomBytes(12).toString('hex');
 function applyData(row, data = {}) {
   for (const [k, v] of Object.entries(data)) {
     if (v && typeof v === 'object' && 'increment' in v) row[k] = (row[k] || 0) + v.increment;
+    else if (v && typeof v === 'object' && 'decrement' in v) row[k] = (row[k] || 0) - v.decrement;
     else row[k] = v;
   }
   row.updatedAt = new Date();
@@ -73,10 +74,11 @@ function simpleTable(key, { unique = [] } = {}) {
     },
     findFirst: async ({ where = {} } = {}) => rows().find((row) => mockRowMatches(row, where)) || null,
     findUnique: async ({ where = {} } = {}) => rows().find((row) => mockRowMatches(row, where)) || null,
-    findMany: async ({ where = {}, orderBy } = {}) => {
+    findMany: async ({ where = {}, orderBy, take } = {}) => {
       const list = rows().filter((row) => mockRowMatches(row, where));
       const [sortKey, direction] = Object.entries(orderBy || {})[0] || [];
-      return sortKey ? [...list].sort((a, b) => (comparable(a[sortKey]) - comparable(b[sortKey])) * (direction === 'desc' ? -1 : 1)) : list;
+      const sorted = sortKey ? [...list].sort((a, b) => (comparable(a[sortKey]) - comparable(b[sortKey])) * (direction === 'desc' ? -1 : 1)) : list;
+      return typeof take === 'number' ? sorted.slice(0, take) : sorted;
     },
     count: async ({ where = {} } = {}) => rows().filter((row) => mockRowMatches(row, where)).length,
     update: async ({ where, data }) => {
@@ -99,6 +101,8 @@ const mockClient = {
   couponRedemption: simpleTable('couponRedemptions', { unique: [['couponId', 'userId'], ['orderId']] }),
   profileView: simpleTable('profileViews', { unique: [['companyId', 'profileId']] }),
   profileDownload: simpleTable('profileDownloads', { unique: [['companyId', 'profileId']] }),
+  referral: simpleTable('referrals', { unique: [['referredUserId']] }),
+  walletTransaction: simpleTable('walletTransactions', { unique: [['userId', 'type', 'referenceId']] }),
   // Interactive and array transactions. The mock runs on one event loop, so the
   // callback simply gets the mock client (no rollback).
   $transaction: async (arg) => (typeof arg === 'function' ? arg(mockClient) : Promise.all(arg)),
@@ -111,7 +115,7 @@ const mockClient = {
     // recruiterActivity: where { id, OR: [{ lastActiveAt: null }, { lastActiveAt: { lt } }] }
     updateMany: async ({ where = {}, data = {} } = {}) => {
       const rows = mockDb.users.filter(u => mockRowMatches(u, where));
-      rows.forEach(u => Object.assign(u, data));
+      rows.forEach(u => applyData(u, data));
       return { count: rows.length };
     },
     findUnique: async ({ where }) => {
@@ -132,7 +136,7 @@ const mockClient = {
       return mockDb.users.filter(u => mockRowMatches(u, where)); // equality, { in }, null, { lt, gt, ... }
     },
     create: async ({ data }) => {
-      const newUser = { id: generateHexId(), ...data, createdAt: new Date() };
+      const newUser = { id: generateHexId(), walletBalance: 0, ...data, createdAt: new Date() };
       mockDb.users.push(newUser);
       return newUser;
     },
@@ -180,8 +184,9 @@ const mockClient = {
       const field = Object.keys(where)[0];
       return mockDb.profiles.find(p => p[field] === where[field]) || null;
     },
-    findMany: async (args = {}) => {
-      return mockDb.profiles;
+    findMany: async ({ where = {} } = {}) => {
+      if (!where || Object.keys(where).length === 0) return mockDb.profiles;
+      return mockDb.profiles.filter(p => mockRowMatches(p, where));
     },
     create: async ({ data }) => {
       const newProfile = { id: generateHexId(), skills: [], tests: [], ...data };

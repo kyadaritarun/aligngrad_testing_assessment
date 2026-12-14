@@ -5,6 +5,7 @@ const { prisma } = require('../../../infrastructure/database');
 const { sendVerificationPinEmail } = require('../../../infrastructure/email');
 const env = require('../../../config/env');
 const rateLimitConfig = require('../../../config/rateLimit.config');
+const { normalizeReferralCode, creditReferralIfEligible } = require('../../referrals/referral.service');
 
 const PIN_EXPIRY_MINUTES = env.VERIFICATION_PIN_EXPIRY_MINUTES || 10;
 const PIN_EXPIRY_MS = PIN_EXPIRY_MINUTES * 60 * 1000;
@@ -41,10 +42,11 @@ function hashPin(pin) {
  * @param {string} params.name
  * @returns {Promise<{ success: boolean, message: string, email: string, role: string }>}
  */
-async function initiateVerification({ email, password, role, name }) {
+async function initiateVerification({ email, password, role, name, referralCode }) {
   const normalizedEmail = String(email).toLowerCase().trim();
   const requestedRole = String(role).toUpperCase();
   const trimmedName = String(name || '').trim();
+  const normalizedRef = requestedRole === 'STUDENT' ? normalizeReferralCode(referralCode) : null;
 
   // Check if an account already exists
   const existingUser = await prisma.user.findUnique({
@@ -91,7 +93,10 @@ async function initiateVerification({ email, password, role, name }) {
         verificationAttempts: 0,
         verificationResends: 0,
         lastVerificationSent: now,
-        pendingName: trimmedName
+        pendingName: trimmedName,
+        pendingReferralCode: requestedRole === 'STUDENT'
+          ? (normalizedRef || existingUser.pendingReferralCode || null)
+          : null
       }
     });
   } else {
@@ -114,7 +119,8 @@ async function initiateVerification({ email, password, role, name }) {
         verificationAttempts: 0,
         verificationResends: 0,
         lastVerificationSent: now,
-        pendingName: trimmedName
+        pendingName: trimmedName,
+        pendingReferralCode: normalizedRef
       }
     });
   }
@@ -228,57 +234,59 @@ async function verifyPin({ email, pin, role }) {
     throw error;
   }
 
-  // PIN is correct! Update user state
-  const updatedUser = await prisma.user.update({
-    where: { id: user.id },
-    data: {
-      emailVerified: true,
-      verificationPinHash: null,
-      verificationPinExpiry: null,
-      verificationAttempts: 0,
-      verificationResends: 0
-    }
-  });
-
   const displayName = user.pendingName || (user.role === 'STUDENT' ? 'Candidate' : 'Recruiter');
+  const effectiveReferralCode = user.role === 'STUDENT' ? user.pendingReferralCode : null;
 
-  // Provision domain entity if not already present
-  if (user.role === 'STUDENT') {
-    const existingProfile = await prisma.profile.findUnique({ where: { userId: user.id } });
-    if (!existingProfile) {
-      await prisma.profile.create({
-        data: {
-          userId: user.id,
-          name: displayName,
-          email: normalizedEmail,
-          skills: []
-        }
-      });
-    }
-  } else {
-    const existingCompany = await prisma.company.findUnique({ where: { userId: user.id } });
-    if (!existingCompany) {
-      await prisma.company.create({
-        data: {
-          userId: user.id,
-          name: displayName,
-          verified: false
-        }
-      });
-    }
-  }
+  // PIN is correct! Verify account, provision profile/company, and award referral bonuses atomically.
+  const updatedUser = await prisma.$transaction(async (tx) => {
+    const verifiedUser = await tx.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerified: true,
+        verificationPinHash: null,
+        verificationPinExpiry: null,
+        verificationAttempts: 0,
+        verificationResends: 0,
+        pendingName: null,
+        pendingReferralCode: null
+      }
+    });
 
-  // Clean up pendingName
-  if (user.pendingName) {
-    try {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { pendingName: null }
-      });
-    } catch (ignoreErr) {
-      // Non-critical
+    if (user.role === 'STUDENT') {
+      const existingProfile = await tx.profile.findUnique({ where: { userId: user.id } });
+      if (!existingProfile) {
+        await tx.profile.create({
+          data: {
+            userId: user.id,
+            name: displayName,
+            email: normalizedEmail,
+            skills: []
+          }
+        });
+      }
+      if (effectiveReferralCode) {
+        await creditReferralIfEligible(tx, {
+          newUserId: user.id,
+          newUserEmail: normalizedEmail,
+          newUserRole: user.role,
+          referralCode: effectiveReferralCode
+        });
+      }
+    } else {
+      const existingCompany = await tx.company.findUnique({ where: { userId: user.id } });
+      if (!existingCompany) {
+        await tx.company.create({
+          data: {
+            userId: user.id,
+            name: displayName,
+            verified: false
+          }
+        });
+      }
     }
-  }
+
+    return verifiedUser;
+  });
 
   // Generate JWT token
   const token = jwt.sign(

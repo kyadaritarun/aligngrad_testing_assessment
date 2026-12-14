@@ -10,7 +10,8 @@ const couponCode = z.string().trim().min(1).max(40);
 const createOrderSchema = {
   body: z.object({
     planType: planTypeSchema,
-    couponCode: couponCode.optional().nullable()
+    couponCode: couponCode.optional().nullable(),
+    useWallet: z.boolean().optional()
   })
 };
 

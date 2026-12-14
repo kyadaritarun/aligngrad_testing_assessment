@@ -71,6 +71,21 @@ export default function LandingAuthCard({ auth, config }) {
         <p className="text-[14.5px] text-(--ag-mute)">{copy.subtitle}</p>
       </div>
 
+      {isSignup && auth.referral?.preview?.valid && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-[12px] border border-[#BFE0D8] bg-[#EFFAF5] px-3.5 py-2.5 text-[13px] font-medium text-[#084C35]"
+        >
+          <Icon name="sparkle" className="mt-0.5 size-4 shrink-0 text-[#0F7A55]" />
+          <span>
+            Invited by <strong>@{auth.referral.preview.referrerUsername}</strong>
+            {auth.referral.preview.refereeRewardInr > 0
+              ? ` — verify your new account to unlock ₹${auth.referral.preview.refereeRewardInr} in your wallet.`
+              : ' — create and verify your new student account below.'}
+          </span>
+        </div>
+      )}
+
       <form onSubmit={auth.submit} className="flex flex-col gap-[18px]">
         {isSignup && (
           <Field id={id('name')} label={config.nameField.label} icon={config.nameField.icon}>
@@ -143,7 +158,7 @@ export default function LandingAuthCard({ auth, config }) {
 
       {/* Google renders its own official button (an iframe that can't be restyled); the slot keeps the design's 54px height. */}
       <div className="flex min-h-[54px] items-center">
-        <GoogleAuthButton role={auth.role} onSuccess={auth.google.onSuccess} onError={auth.google.onError} />
+        <GoogleAuthButton role={auth.role} referralCode={auth.referral?.code} onSuccess={auth.google.onSuccess} onError={auth.google.onError} />
       </div>
 
       <p className="text-center text-[14px] text-(--ag-mute)">

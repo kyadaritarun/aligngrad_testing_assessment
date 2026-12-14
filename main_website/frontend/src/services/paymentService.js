@@ -1,16 +1,21 @@
 import { apiFetch } from './apiClient';
 
 /**
- * Creates a Razorpay Order from backend
+ * Creates a payment order from backend (or unlocks directly with wallet if ₹0 remains).
  * @param {string} token - JWT token
  * @param {string} planType - a package code from the offer (admins edit packages)
  * @param {string} [couponCode] - checked again by the server
+ * @param {boolean} [useWallet] - apply student referral wallet balance
  */
-export async function createPaymentOrder(token, planType, couponCode) {
+export async function createPaymentOrder(token, planType, couponCode, useWallet = false) {
+  const payload = { planType };
+  if (couponCode) payload.couponCode = couponCode;
+  if (useWallet) payload.useWallet = true;
+
   const res = await apiFetch('/payments/create-order', {
     token,
     method: 'POST',
-    json: couponCode ? { planType, couponCode } : { planType }
+    json: payload
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

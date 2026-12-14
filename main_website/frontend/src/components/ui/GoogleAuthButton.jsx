@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import { apiFetch, userMessage } from '../../services/apiClient';
 import { GOOGLE_CLIENT_ID } from '../../config';
+import { getStoredReferralCode } from '../../utils/referralStorage';
 
-export default function GoogleAuthButton({ role = 'STUDENT', onSuccess, onError }) {
+export default function GoogleAuthButton({ role = 'STUDENT', referralCode = null, onSuccess, onError }) {
   const buttonRef = useRef(null);
-  const callbacksRef = useRef({ onSuccess, onError, role });
-  callbacksRef.current = { onSuccess, onError, role };
+  const callbacksRef = useRef({ onSuccess, onError, role, referralCode });
+  callbacksRef.current = { onSuccess, onError, role, referralCode };
 
   useEffect(() => {
     const clientId = GOOGLE_CLIENT_ID;
@@ -22,11 +23,16 @@ export default function GoogleAuthButton({ role = 'STUDENT', onSuccess, onError 
       }
 
       try {
+        const activeRole = callbacksRef.current.role;
+        const activeRef = activeRole === 'STUDENT'
+          ? (callbacksRef.current.referralCode || getStoredReferralCode())
+          : null;
         const res = await apiFetch('/auth/google', {
           method: 'POST',
           json: {
             credential: response.credential,
-            role: callbacksRef.current.role
+            role: activeRole,
+            ...(activeRef ? { referralCode: activeRef } : {})
           }
         });
         const data = await res.json();

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, CheckCircle2, Layers, Sparkles, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Layers, Sparkles, Wallet, X } from 'lucide-react';
 import PaymentModal from '../../../../components/PaymentModal';
 import { userMessage } from '../../../../services/apiClient';
 import { getPaymentPlanStatus } from '../../../../services/paymentService';
@@ -107,6 +107,7 @@ export default function StudentProDialog({ token, user, profile, jobsCount, onUp
 
   const offers = Array.isArray(status?.offers) ? status.offers : [];
   const isPro = status ? Boolean(status.isPremium) : profile?.plan === 'PREMIUM';
+  const walletBalance = Math.max(0, Number(status?.walletBalance ?? 0));
   const proUntil = isPro ? status?.planExpiresAt || null : null;
   const proForLife = Boolean(status && isPro && !proUntil);
 
@@ -159,14 +160,22 @@ export default function StudentProDialog({ token, user, profile, jobsCount, onUp
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close"
-                className="flex size-8 shrink-0 items-center justify-center rounded-full border border-[#D5D9E0] bg-white text-[#4B5563] transition-colors hover:bg-[#F4F8F6] hover:text-[#023836]"
-              >
-                <X className="size-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {walletBalance > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BFE0D8] bg-[#EFFAF5] px-3 py-1 text-xs font-semibold text-[#0B5E41]">
+                    <Wallet className="size-3.5" aria-hidden="true" />
+                    Wallet: {formatInr(walletBalance)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full border border-[#D5D9E0] bg-white text-[#4B5563] transition-colors hover:bg-[#F4F8F6] hover:text-[#023836]"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
@@ -277,6 +286,7 @@ export default function StudentProDialog({ token, user, profile, jobsCount, onUp
           onClose={() => setBuying(null)}
           planType={buying.planType}
           offer={buying}
+          walletBalance={walletBalance}
           token={token}
           user={{
             ...user,

@@ -113,8 +113,19 @@ const env = {
   // Shared secret for server-to-server requests from learnaligngrad.
   INTERNAL_LEARN_API_KEY: (process.env.INTERNAL_LEARN_API_KEY || '').trim(),
   // Base URL for learn.aligngrad public/partner endpoints (e.g. http://localhost:5003/api).
-  LEARN_API_BASE_URL: String(process.env.LEARN_API_BASE_URL || '').trim().replace(/\/+$/, '')
+  LEARN_API_BASE_URL: String(process.env.LEARN_API_BASE_URL || '').trim().replace(/\/+$/, ''),
+  // Student referral reward amounts in whole INR (default ₹200 referrer, ₹50 friend; 0 disables).
+  REFERRAL_REFERRER_REWARD_INR: Number.isNaN(parseInt(process.env.REFERRAL_REFERRER_REWARD_INR, 10))
+    ? 200
+    : Math.max(0, parseInt(process.env.REFERRAL_REFERRER_REWARD_INR, 10)),
+  REFERRAL_REFEREE_REWARD_INR: Number.isNaN(parseInt(process.env.REFERRAL_REFEREE_REWARD_INR, 10))
+    ? 50
+    : Math.max(0, parseInt(process.env.REFERRAL_REFEREE_REWARD_INR, 10))
 };
+
+// Precomputed integer paise values so ledger & Razorpay math stays exact.
+env.REFERRAL_REFERRER_REWARD_PAISE = env.REFERRAL_REFERRER_REWARD_INR * 100;
+env.REFERRAL_REFEREE_REWARD_PAISE = env.REFERRAL_REFEREE_REWARD_INR * 100;
 
 module.exports = env;
 
