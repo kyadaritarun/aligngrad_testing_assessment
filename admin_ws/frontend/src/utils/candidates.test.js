@@ -9,6 +9,7 @@ import {
   describeSort,
   filterCandidates,
   filtersForTab,
+  getLastSeenMeta,
   gradeLabel,
   hasSkills,
   hasVideo,
@@ -238,4 +239,22 @@ test('skillRatings separates the self rating from the verified one', () => {
   assert.deepEqual(skillRatings({ name: 'Excel', rating: 1, verifiedRating: 0 }), { self: 1, verified: null });
   assert.deepEqual(skillRatings({}), { self: null, verified: null });
   assert.deepEqual(skillRatings(null), { self: null, verified: null });
+});
+
+test('last seen tiers and active filter/sort handle recent, quiet, and unseen candidates', () => {
+  assert.equal(getLastSeenMeta(new Date(NOW - 5 * 60 * 1000).toISOString(), NOW).label, 'Active now');
+  assert.equal(getLastSeenMeta(new Date(NOW - 3 * 60 * 60 * 1000).toISOString(), NOW).label, 'Active today');
+  assert.equal(getLastSeenMeta(daysAgo(3), NOW).label, 'Active 3 days ago');
+  assert.equal(getLastSeenMeta(daysAgo(12), NOW).detail, 'Last seen 12 days ago');
+  assert.equal(getLastSeenMeta(null, NOW).detail, 'Not seen yet');
+
+  const activitySample = [
+    { id: '6a0000000000000000000001', name: 'A', lastActiveAt: daysAgo(2) },
+    { id: '6a0000000000000000000002', name: 'B', lastActiveAt: daysAgo(15) },
+    { id: '6a0000000000000000000003', name: 'C', lastActiveAt: null }
+  ];
+  assert.deepEqual(ids(sortCandidates(activitySample, { key: 'active', dir: 'desc' })), [1, 2, 3]);
+  assert.deepEqual(ids(sortCandidates(activitySample, { key: 'active', dir: 'asc' })), [2, 1, 3]);
+  assert.deepEqual(ids(filterCandidates(activitySample, { filters: { active: 'recent' }, now: NOW })), [1]);
+  assert.deepEqual(ids(filterCandidates(activitySample, { filters: { active: 'quiet' }, now: NOW })), [2, 3]);
 });

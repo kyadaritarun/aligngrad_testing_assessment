@@ -1,7 +1,10 @@
 // Sorting and filtering for the Companies list. Pure functions, tested in companies.test.js.
 import { matchesQuery } from './collections.js';
-import { formatDate, plural } from './format.js';
+import { ACTIVE_DAYS, activityTimeOf as timeOf, isRecentlyActive, lastActiveText } from './activity.js';
+import { plural } from './format.js';
 import { COMPANY_TABS } from './verification.js';
+
+export { ACTIVE_DAYS, isRecentlyActive, lastActiveText };
 
 /** Newest registered company first: what the list shows until you pick another order. */
 export const DEFAULT_SORT = { key: 'registered', dir: 'desc' };
@@ -10,36 +13,7 @@ export const DEFAULT_FILTERS = { jobs: 'all', submitted: 'all', active: 'all' };
 // Pending first, then rejected, not submitted, approved: the order that puts work at the top.
 const STATUS_RANK = { PENDING: 0, REJECTED: 1, NOT_SUBMITTED: 2, APPROVED: 3 };
 
-const timeOf = (iso) => {
-  const time = Date.parse(iso);
-  return Number.isNaN(time) ? null : time;
-};
 const jobCount = (company) => (company.jobs || []).length;
-
-/** A company whose recruiter used the portal in the last ACTIVE_DAYS days counts as active. */
-export const ACTIVE_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
-export function isRecentlyActive(company, now = Date.now(), days = ACTIVE_DAYS) {
-  const time = timeOf(company.lastActiveAt);
-  return time !== null && now - time <= days * DAY_MS;
-}
-
-/**
- * When the recruiter last used the portal, in words: "Active in the last hour", "Active 3 hours ago",
- * "Active yesterday", "Active 5 days ago", "Last active 2 Oct 2026", or "Not seen yet" (no visit
- * recorded; tracking started on 2 Dec 2026).
- */
-export function lastActiveText(value, now = Date.now()) {
-  const time = timeOf(value);
-  if (time === null) return 'Not seen yet';
-  const hours = Math.floor(Math.max(0, now - time) / (60 * 60 * 1000));
-  if (hours < 1) return 'Active in the last hour';
-  if (hours < 24) return `Active ${plural(hours, 'hour')} ago`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'Active yesterday';
-  if (days < 30) return `Active ${days} days ago`;
-  return `Last active ${formatDate(value)}`;
-}
 export const contactName = (company) => String(company.company?.recruiterName || '').trim();
 
 // A company with no registration date counts as the oldest. Ties go by id, which starts with the creation

@@ -7,7 +7,7 @@ exports.getAllStudents = async (req, res, next) => {
     // ORDER BY "id" approximates the previous natural (insertion) order: ids are
     // time-prefixed hex strings.
     const { rows: students } = await db.query(
-      'SELECT "id", "email", "createdAt" FROM "User" WHERE "role" = $1 ORDER BY "id"',
+      'SELECT "id", "email", "createdAt", "lastActiveAt" FROM "User" WHERE "role" = $1 ORDER BY "id"',
       ['STUDENT']
     );
     if (students.length === 0) {
@@ -26,6 +26,7 @@ exports.getAllStudents = async (req, res, next) => {
         id: student.id,
         email: student.email,
         createdAt: student.createdAt,
+        lastActiveAt: student.lastActiveAt || null,
         name: profile?.name || 'Anonymous Student',
         username: profile?.username || 'N/A',
         bio: profile?.bio || '',

@@ -255,6 +255,7 @@ async function searchCandidates({ filters, page, pageSize, demand, job, quizSkil
   };
 
   const P = table('Profile');
+  const U = table('User');
   // One query: f holds the matching candidates with only their sort keys (the match scores are
   // computed once, in m). The total is counted from f, the page is the top rows of f, and the
   // full card data is read for just those rows.
@@ -272,9 +273,11 @@ async function searchCandidates({ filters, page, pageSize, demand, job, quizSkil
       ${ctes(filteredSet)}
       SELECT p."id", p."userId", p."name", p."username", p."profilePic", p."skills", p."education", p."introVideoUrl", p."resumeUrl",
              p."preferredWorkModes", p."preferredWorkTypes", p."preferredLocations", p."openToAnyLocation",
+             u."lastActiveAt",
              top.match_score, ${countTotal ? Prisma.sql`(SELECT count(*) FROM f)::int` : Prisma.sql`NULL::int`} AS total_count
       FROM (SELECT * FROM f ORDER BY ${orderBy(filters.sort, 'f')} LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}) top
       JOIN ${P} p ON p."id" = top."id"
+      LEFT JOIN ${U} u ON u."id" = p."userId"
       ORDER BY ${orderBy(filters.sort, 'top')}`,
     bars && !filters.onlyMeets
       ? prisma.$queryRaw`${filters.match ? ctes() : Prisma.empty} SELECT count(*)::int AS total FROM ${P} p ${filters.match ? join : Prisma.empty} ${where([...base, ...meetsAllBars(bars)])}`
@@ -304,6 +307,7 @@ async function searchCandidates({ filters, page, pageSize, demand, job, quizSkil
       preferredWorkTypes: row.preferredWorkTypes || [],
       preferredLocations: row.preferredLocations || [],
       openToAnyLocation: row.openToAnyLocation === true,
+      lastActiveAt: row.lastActiveAt || null,
       matchScore: hasDemand ? row.match_score : null,
       ...(bars ? { comparison: compareSkills(skills, bars) } : {})
     };

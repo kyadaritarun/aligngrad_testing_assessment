@@ -9,7 +9,7 @@ import { CandidateAvatar, Tag } from './bits';
 import { ContactToggle } from '../../components/ContactReveal';
 import { useContactReveal } from '../../components/useContactReveal';
 import ProfileBadges from '../../../../components/ProfileBadges';
-import { lastActiveText } from '../../../../utils/format';
+import ActiveStatusBadge from '../../components/ActiveStatusBadge';
 import { LockedProfileNotice } from '../../components/CreditsNotice';
 
 const SOCIAL = [
@@ -171,7 +171,7 @@ export default function CandidateDossier({ cand, job, token, onViewProfile, onPl
             </h2>
             {cand.username && <span className="text-[13px] font-medium text-[#0F7A55]">@{cand.username}</span>}
             {meta && <span className={MUTED}>{meta}</span>}
-            {cand.lastActiveAt && <span className={`text-[13px] ${MUTED}`}>{lastActiveText(cand.lastActiveAt)}</span>}
+            <ActiveStatusBadge lastActiveAt={cand.lastActiveAt} showRelative className="mt-0.5" />
             <ProfileBadges badges={cand.badges} className="mt-1" />
           </div>
         </div>

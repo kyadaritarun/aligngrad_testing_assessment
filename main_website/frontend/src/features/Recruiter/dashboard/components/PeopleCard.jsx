@@ -1,6 +1,7 @@
 import { CARD, CARD_TITLE, LINK, MUTED } from '../../components/accountStyles';
 import { candidateId, educationLine } from '../../candidates/candidateData';
 import { CandidateAvatar } from '../../candidates/components/bits';
+import ActiveStatusBadge from '../../components/ActiveStatusBadge';
 
 /**
  * A short list of candidates with a "View profile" button each (used for top
@@ -27,7 +28,10 @@ export default function PeopleCard({ id, title, subtitle, people, aside, empty, 
             <li key={candidateId(person)} className="flex items-center gap-3">
               <CandidateAvatar candidate={person} size={36} />
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="break-words font-semibold leading-snug">{person.name}</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="break-words font-semibold leading-snug">{person.name}</span>
+                  <ActiveStatusBadge lastActiveAt={person.lastActiveAt} />
+                </div>
                 <span className={`truncate text-[13px] ${MUTED}`}>{educationLine(person) || (person.username ? `@${person.username}` : '')}</span>
                 {aside && <span className="text-xs">{aside(person)}</span>}
               </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Check, Sparkles } from 'lucide-react';
+import { Check, Sparkles, TicketPercent, X } from 'lucide-react';
 import { userMessage } from '../../../../services/apiClient';
-import { createPaymentOrder, getPaymentPlanStatus, openRazorpayCheckout } from '../../../../services/paymentService';
+import { checkCoupon, createPaymentOrder, getPaymentPlanStatus, openRazorpayCheckout } from '../../../../services/paymentService';
 import { FREE_PLAN_GIG_LIMIT, FREE_PLAN_JOB_LIMIT } from '../../../../utils/jobAccess';
 import { formatInr, formatLongDate, planLengthText } from '../../../../utils/format';
 import { BODY, GRADIENT, HEADING_FONT, INK, MUTED, PRIMARY } from '../profileTheme';
@@ -45,6 +45,10 @@ export default function StudentProDialog({ token, user, profile, jobsCount, onUp
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState('');
   const [chosen, setChosen] = useState(null); // planType
+  const [couponInput, setCouponInput] = useState('');
+  const [coupon, setCoupon] = useState(null); // { code, amountOff, finalAmount, planType }
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -59,17 +63,49 @@ export default function StudentProDialog({ token, user, profile, jobsCount, onUp
 
   const offers = Array.isArray(status?.offers) ? status.offers : [];
   const offer = offers.find((item) => item.planType === chosen) || offers[0] || null;
+  const activeCoupon = coupon && coupon.planType === offer?.planType ? coupon : null;
   const isPro = status ? Boolean(status.isPremium) : profile?.plan === 'PREMIUM';
   const proUntil = isPro ? status?.planExpiresAt || null : null;
   const proForLife = Boolean(status && isPro && !proUntil);
-  const price = offer ? formatInr(offer.amount) : '';
+  const finalAmount = activeCoupon ? activeCoupon.finalAmount : offer?.amount;
+  const price = finalAmount != null ? formatInr(finalAmount) : '';
+
+  const selectPlan = (planType) => {
+    setChosen(planType);
+    if (coupon && coupon.planType !== planType) {
+      setCoupon(null);
+      setCouponError('');
+    }
+  };
+
+  const applyCoupon = async () => {
+    const code = couponInput.trim();
+    if (!offer || !code) return;
+    setCouponBusy(true);
+    setCouponError('');
+    try {
+      const result = await checkCoupon(token, offer.planType, code);
+      setCoupon({ ...result, planType: offer.planType });
+    } catch (err) {
+      setCoupon(null);
+      setCouponError(userMessage(err, 'This coupon could not be applied.'));
+    } finally {
+      setCouponBusy(false);
+    }
+  };
+
+  const clearCoupon = () => {
+    setCoupon(null);
+    setCouponInput('');
+    setCouponError('');
+  };
 
   const pay = async () => {
     if (!offer) return;
     setPaying(true);
     setError('');
     try {
-      const order = await createPaymentOrder(token, offer.planType);
+      const order = await createPaymentOrder(token, offer.planType, activeCoupon?.code);
       openRazorpayCheckout({
         token,
         order,
@@ -158,9 +194,66 @@ export default function StudentProDialog({ token, user, profile, jobsCount, onUp
                 <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
                   <legend className={`mb-1 text-[13px] font-semibold ${MUTED}`}>{proUntil ? 'Add more time' : 'Choose a plan'}</legend>
                   {offers.map((item) => (
-                    <PlanOption key={item.planType} offer={item} selected={offer?.planType === item.planType} onSelect={() => setChosen(item.planType)} />
+                    <PlanOption key={item.planType} offer={item} selected={offer?.planType === item.planType} onSelect={() => selectPlan(item.planType)} />
                   ))}
                 </fieldset>
+                <div className="flex flex-col gap-1.5 pt-1">
+                  <label htmlFor="student-coupon-code" className={`inline-flex items-center gap-1.5 text-[12.5px] font-semibold ${MUTED}`}>
+                    <TicketPercent aria-hidden="true" className="size-3.5" /> Have a coupon code?
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id="student-coupon-code"
+                      type="text"
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value);
+                        if (coupon) setCoupon(null);
+                        if (couponError) setCouponError('');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          applyCoupon();
+                        }
+                      }}
+                      placeholder="Enter coupon code"
+                      maxLength={40}
+                      disabled={paying}
+                      className="min-w-0 flex-1 rounded-[8px] border border-[#DDE2EE] bg-white px-3 py-2 text-sm uppercase text-[#0E1B3D] placeholder:normal-case focus:border-[#6378F9] focus:outline-none focus:ring-2 focus:ring-[#6378F9]/20"
+                    />
+                    {activeCoupon ? (
+                      <button
+                        type="button"
+                        onClick={clearCoupon}
+                        disabled={paying}
+                        aria-label="Remove coupon"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-[8px] border border-[#DDE2EE] bg-white px-3 py-2 text-xs font-semibold text-[#475373] hover:bg-[#F4F6FE]"
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                        Remove
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={applyCoupon}
+                        disabled={couponBusy || paying || !couponInput.trim()}
+                        className="shrink-0 rounded-[8px] border border-[#DDE2EE] bg-[#F4F6FE] px-3.5 py-2 text-xs font-semibold text-[#0E1B3D] hover:bg-[#E8EEFF] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {couponBusy ? 'Checking…' : 'Apply'}
+                      </button>
+                    )}
+                  </div>
+                  {activeCoupon && (
+                    <div className="flex items-center justify-between rounded-[8px] bg-[#E3F5EE] px-3 py-1.5 text-xs font-semibold text-[#0B5E41]">
+                      <span>{activeCoupon.code} applied · You save {formatInr(activeCoupon.amountOff)}</span>
+                      <span className="line-through opacity-75">{formatInr(offer.amount)}</span>
+                    </div>
+                  )}
+                  {couponError && (
+                    <span role="alert" className="text-xs font-medium text-[#B42318]">{couponError}</span>
+                  )}
+                </div>
                 <button type="button" onClick={pay} disabled={paying || !offer} className={`${PRIMARY} mt-auto h-11 w-full`}>
                   {paying && <Spinner />}
                   {paying ? 'Opening payment…' : `Pay ${price}`}

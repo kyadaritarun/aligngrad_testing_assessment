@@ -1,5 +1,8 @@
 // What the admin can tell about a candidate from the profile the API returns.
 import { matchesQuery } from './collections.js';
+import { ACTIVE_DAYS, activityTimeOf as timeOf, getLastSeenMeta, isRecentlyActive } from './activity.js';
+
+export { ACTIVE_DAYS, getLastSeenMeta, isRecentlyActive };
 
 export const skillsOf = (candidate) => (Array.isArray(candidate?.skills) ? candidate.skills : []);
 
@@ -8,11 +11,6 @@ export const verifiedSkillCount = (candidate) => skillsOf(candidate).filter((ski
 
 export const hasSkills = (candidate) => skillsOf(candidate).length > 0;
 export const hasVideo = (candidate) => Boolean(candidate?.introVideoUrl);
-
-const timeOf = (iso) => {
-  const time = Date.parse(iso);
-  return Number.isNaN(time) ? null : time;
-};
 
 /** { jobs, internships, gigs, total } from the API, or null when the candidate came without counts. */
 export function applicationsOf(candidate) {
@@ -24,7 +22,7 @@ export function applicationsOf(candidate) {
 
 /** Newest joined first: what the list shows until you pick another order. */
 export const DEFAULT_SORT = { key: 'joined', dir: 'desc' };
-export const DEFAULT_FILTERS = { skills: 'all', verified: 'all', video: 'all', applied: 'all', joined: 'all' };
+export const DEFAULT_FILTERS = { skills: 'all', verified: 'all', video: 'all', applied: 'all', joined: 'all', active: 'all' };
 
 /**
  * Quick filters above the table. Each one is a preset of the column filters (`preset`), so the tabs and the
@@ -78,6 +76,8 @@ export function filterCandidates(candidates, { filters = DEFAULT_FILTERS, query 
     if (f.video === 'none' && hasVideo(c)) return false;
     if (f.applied !== 'all' && !appliedMatches(c, f.applied)) return false;
     if (f.joined !== 'all' && !joinedMatches(c, f.joined, now)) return false;
+    if (f.active === 'recent' && !isRecentlyActive(c, now)) return false;
+    if (f.active === 'quiet' && isRecentlyActive(c, now)) return false;
     return matchesQuery([c.name, c.email, c.username, c.nationality, ...skillsOf(c).map((s) => s.name)], query);
   });
 }
@@ -99,7 +99,8 @@ const COLUMNS = {
   skills: { get: (c) => skillsOf(c).length },
   verified: { get: verifiedSkillCount },
   video: { get: (c) => (hasVideo(c) ? 1 : 0) },
-  applications: { get: (c) => applicationsOf(c)?.total ?? 0 }
+  applications: { get: (c) => applicationsOf(c)?.total ?? 0 },
+  active: { get: (c) => timeOf(c.lastActiveAt) }
 };
 
 /** A sorted copy. Ties and blanks fall back to newest first, so the order is always stable. */
@@ -126,7 +127,9 @@ const SORT_LABELS = {
   'video:desc': 'video résumé first',
   'video:asc': 'no video résumé first',
   'applications:desc': 'most applications first',
-  'applications:asc': 'fewest applications first'
+  'applications:asc': 'fewest applications first',
+  'active:desc': 'most recently seen first',
+  'active:asc': 'longest inactive first'
 };
 
 /** "newest joined first": the order, in words, for the line above the table. */

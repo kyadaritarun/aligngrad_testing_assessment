@@ -7,8 +7,8 @@ import { Panel, PanelBody, PanelHeader } from '../../components/ui/Panel.jsx';
 import Pill from '../../components/ui/Pill.jsx';
 import Tabs from '../../components/ui/Tabs.jsx';
 import SafeLink from '../../components/SafeLink.jsx';
-import { applicationsOf, skillsOf, verifiedSkillCount } from '../../utils/candidates.js';
-import { formatDate, safeUrl } from '../../utils/format.js';
+import { applicationsOf, getLastSeenMeta, skillsOf, verifiedSkillCount } from '../../utils/candidates.js';
+import { formatDate, formatDateTime, safeUrl } from '../../utils/format.js';
 import { BackgroundSection, CredentialsSection, ProjectsSection, SkillsSection, list } from './CandidateSections.jsx';
 
 function Stat({ label, value, hint }) {
@@ -70,6 +70,7 @@ function Overview({ candidate: c, skills, projects, certificates }) {
           <DetailList
             items={[
               ['Username', c.username && c.username !== 'N/A' ? `@${c.username}` : ''],
+              ['Last seen', c.lastActiveAt ? `${formatDateTime(c.lastActiveAt)} · ${getLastSeenMeta(c.lastActiveAt).detail}` : 'Not seen yet'],
               ['Nationality', c.nationality],
               ['Gender', c.gender],
               ['Date of birth', c.dob],

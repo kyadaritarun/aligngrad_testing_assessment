@@ -15,6 +15,7 @@ import { Loading } from '../../components/ui/States.jsx';
 import Tabs from '../../components/ui/Tabs.jsx';
 import SkillChips from '../../components/SkillChips.jsx';
 import {
+  ACTIVE_DAYS,
   CANDIDATE_TABS,
   DEFAULT_FILTERS,
   DEFAULT_SORT,
@@ -23,6 +24,7 @@ import {
   describeSort,
   filterCandidates,
   filtersForTab,
+  getLastSeenMeta,
   hasVideo,
   isDefaultView,
   skillsOf,
@@ -30,7 +32,7 @@ import {
   verifiedSkillCount
 } from '../../utils/candidates.js';
 import { countBy, paginate } from '../../utils/collections.js';
-import { formatDate, plural } from '../../utils/format.js';
+import { formatDate, formatDateTime, plural } from '../../utils/format.js';
 import CandidateDrawer from './CandidateDrawer.jsx';
 
 const PAGE_SIZE = 8;
@@ -205,6 +207,46 @@ export default function CandidatesPage() {
         </ColumnMenu>
       ),
       render: (c) => formatDate(c.createdAt) || '—'
+    },
+    {
+      header: 'Last seen',
+      headerClassName: 'font-bold',
+      headerNode: (
+        <ColumnMenu label="Last seen" active={sort.key === 'active' || filters.active !== 'all'}>
+          <MenuGroup title="Sort">
+            {sortOption('active-sort', 'active', 'desc', 'Most recent first')}
+            {sortOption('active-sort', 'active', 'asc', 'Longest inactive first')}
+          </MenuGroup>
+          <MenuGroup title="Show">
+            {filterOption('active-show', 'active', 'all', 'All candidates')}
+            {filterOption('active-show', 'active', 'recent', `Active in the last ${ACTIVE_DAYS} days`)}
+            {filterOption('active-show', 'active', 'quiet', `Not active for ${ACTIVE_DAYS}+ days`)}
+          </MenuGroup>
+        </ColumnMenu>
+      ),
+      render: (c) => {
+        const meta = getLastSeenMeta(c.lastActiveAt);
+        const exact = formatDateTime(c.lastActiveAt) || undefined;
+        if (meta.tier === 'online' || meta.tier === 'today') {
+          return (
+            <span title={exact}>
+              <Pill tone="ok">{meta.label}</Pill>
+            </span>
+          );
+        }
+        if (meta.tier === 'recent') {
+          return (
+            <span title={exact}>
+              <Pill>{meta.label}</Pill>
+            </span>
+          );
+        }
+        return (
+          <span title={exact || meta.detail} className="text-xs text-muted">
+            {meta.detail}
+          </span>
+        );
+      }
     },
     {
       header: 'Actions',

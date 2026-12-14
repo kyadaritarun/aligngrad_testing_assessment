@@ -1,5 +1,6 @@
 import { FileText, Loader2, Lock, MapPin, ShieldCheck, Video } from 'lucide-react';
 import { MUTED } from '../../components/accountStyles';
+import ActiveStatusBadge from '../../components/ActiveStatusBadge';
 import { educationLine, skillName } from '../candidateData';
 import { BarChip, CandidateAvatar, Tag } from './bits';
 
@@ -48,7 +49,10 @@ export default function CandidateCard({ cand, selected, onSelect, onResume, gene
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 flex-col">
-              <span className="truncate text-[15px] font-semibold">{cand.name}</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate text-[15px] font-semibold">{cand.name}</span>
+                <ActiveStatusBadge lastActiveAt={cand.lastActiveAt} />
+              </div>
               {cand.username && <span className="truncate text-[13px] font-medium text-[#0F7A55]">@{cand.username}</span>}
             </div>
             <button

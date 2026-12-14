@@ -35,6 +35,45 @@ export function formatLongDate(value) {
   return date ? date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 }
 
+/** Candidates seen within 15 min are "Active now"; within 7 days are recently active; 7+ days or unseen are "Inactive". */
+export const ONLINE_NOW_MS = 15 * 60 * 1000;
+export const ACTIVE_STUDENT_DAYS = 7;
+
+export function isRecentlyActive(value, days = ACTIVE_STUDENT_DAYS, now = new Date()) {
+  const date = toDate(value);
+  if (!date) return false;
+  const diffDays = Math.max(0, Math.floor((now - date) / 86400000));
+  return diffDays < days;
+}
+
+/**
+ * 3-tier activity status for Recruiter views:
+ * - online   (< 15 min): "Active now"
+ * - recent   (< 7 days): "Active today" / "Active yesterday" / "Active N days ago"
+ * - inactive (7+ days or null): "Inactive" with `detail` ("Last active N days ago" / "Not active recently")
+ */
+export function getActivityStatus(value, now = new Date()) {
+  const date = toDate(value);
+  if (!date) {
+    return { tier: 'inactive', label: 'Inactive', detail: 'Not active recently', tooltip: 'Not active recently' };
+  }
+  const nowMs = now instanceof Date ? now.getTime() : Number(now);
+  const diffMs = Math.max(0, nowMs - date.getTime());
+  const days = Math.floor(diffMs / 86400000);
+  const exact = date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+  if (diffMs < ONLINE_NOW_MS) {
+    return { tier: 'online', label: 'Active now', detail: '', tooltip: `Active just now (${exact})` };
+  }
+  if (days < ACTIVE_STUDENT_DAYS) {
+    const label = days === 0 ? 'Active today' : days === 1 ? 'Active yesterday' : `Active ${days} days ago`;
+    const tier = days <= 1 ? 'today' : 'recent';
+    return { tier, label, detail: '', tooltip: `${label} (${exact})` };
+  }
+  const detail = days < 30 ? `Last active ${days} days ago` : `Last active ${formatShortDate(date)}`;
+  return { tier: 'inactive', label: 'Inactive', detail, tooltip: `${detail} (${exact})` };
+}
+
 /**
  * When someone last used AlignGrad (User.lastActiveAt): "Active today", "Active yesterday",
  * "Active 3 days ago", or "Active on 2 Oct" after a month. '' when never seen.

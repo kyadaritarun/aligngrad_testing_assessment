@@ -4,6 +4,7 @@ import { MUTED } from '../../components/accountStyles';
 import { formatLongDate, formatShortDate } from '../../../../utils/format';
 import { PAGE_SIZES, locationOf, matchBand, stageLabel } from '../jobsData';
 import { ContactToggle } from '../../components/ContactReveal';
+import ActiveStatusBadge from '../../components/ActiveStatusBadge';
 import { useContactReveal } from '../../components/useContactReveal';
 
 const MATCH_COLOUR = {
@@ -199,6 +200,7 @@ export default function ApplicationsTable({ rows, total, page, pages, pageSize, 
                           {name}
                         </button>
                         {s.username && <span className={`text-xs ${MUTED}`}>@{s.username}</span>}
+                        <ActiveStatusBadge lastActiveAt={s.lastActiveAt} className="mt-1 self-start" />
                         {showJob && <span className="mt-0.5 self-start rounded-[6px] bg-[#E3F1EE] px-1.5 py-px text-[11px] font-semibold text-[#0F7A55]">{row.job.title}</span>}
                       </div>
                     </td>
