@@ -654,8 +654,8 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
               ))}
             </nav>
 
-            <div className="mt-auto pt-6 border-t border-outline-variant space-y-4 px-1">
-              <div className="flex items-center gap-3 px-2.5">
+            <div className={`mt-auto pt-4 border-t border-outline-variant px-1 ${isExpandedState ? '' : 'flex flex-col items-center gap-3'}`}>
+              <div className={`flex items-center gap-3 ${isExpandedState ? 'px-2.5' : 'justify-center'}`}>
                 <div className="w-10 h-10 rounded-full bg-primary-container flex items-center justify-center text-on-primary-container font-bold shrink-0 overflow-hidden">
                   {profilePic ? (
                     <img src={profilePic} alt="Profile" className="w-full h-full object-cover" />
@@ -664,20 +664,34 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
                   )}
                 </div>
                 {isExpandedState && (
-                  <div className="min-w-0 animate-fade-in">
-                    <p className="text-sm font-bold text-on-surface truncate">{profile?.name || user?.name || 'Loading...'}</p>
-                    <p className="text-xs text-on-surface-variant truncate">Candidate - {user?.regNo || 'CAN001'}</p>
-                  </div>
+                  <>
+                    <div className="min-w-0 flex-1 animate-fade-in">
+                      <p className="text-sm font-bold text-on-surface truncate">{profile?.name || user?.name || 'Loading...'}</p>
+                      <p className="text-xs text-on-surface-variant truncate">ID - {user?.regNo || 'CAN001'}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      title="Log Out"
+                      aria-label="Log Out"
+                      className="flex size-9 shrink-0 items-center justify-center rounded-xl text-error hover:bg-error-container transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-[18px] h-[18px]" aria-hidden="true" />
+                    </button>
+                  </>
                 )}
               </div>
-              <button
-                onClick={handleLogout}
-                title={isExpandedState ? undefined : "Log Out"}
-                className="w-full flex items-center gap-3 px-3.5 py-2.5 text-error rounded-xl font-medium hover:bg-error-container transition-all text-sm cursor-pointer"
-              >
-                <LogOut className="w-5 h-5 shrink-0" />
-                {isExpandedState && <span className="animate-fade-in truncate">Log Out</span>}
-              </button>
+              {!isExpandedState && (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title="Log Out"
+                  aria-label="Log Out"
+                  className="flex size-10 items-center justify-center text-error rounded-xl hover:bg-error-container transition-all cursor-pointer"
+                >
+                  <LogOut className="w-5 h-5 shrink-0" aria-hidden="true" />
+                </button>
+              )}
             </div>
           </aside>
         );

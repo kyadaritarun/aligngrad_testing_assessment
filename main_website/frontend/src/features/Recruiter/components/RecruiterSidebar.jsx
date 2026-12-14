@@ -145,7 +145,7 @@ export default function RecruiterSidebar({ navItems, activeItemId, onNavigate, c
         <div className={`border-t border-slate-100 p-4 ${whenCollapsed(collapsed, 'md:px-3')}`}>
           <div
             title={collapsed ? displayName : undefined}
-            className={`flex items-center gap-3 rounded-[12px] border border-slate-100 bg-slate-50 p-3 ${whenCollapsed(collapsed, 'md:justify-center md:border-0 md:bg-transparent md:p-0')}`}
+            className={`flex items-center gap-2.5 rounded-[12px] border border-slate-100 bg-slate-50 p-3 ${whenCollapsed(collapsed, 'md:justify-center md:border-0 md:bg-transparent md:p-0')}`}
           >
             <div className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[8px] font-bold text-white ${BRAND_GRADIENT}`}>
               {company?.logoUrl ? <img src={company.logoUrl} alt="" className="size-full object-cover" /> : displayName.charAt(0).toUpperCase()}
@@ -154,17 +154,27 @@ export default function RecruiterSidebar({ navItems, activeItemId, onNavigate, c
               <p className="truncate text-sm font-bold text-[#023836]">{displayName}</p>
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Recruiter</p>
             </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label="Log out"
+              title="Log out"
+              className={`flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-red-500 transition-colors hover:bg-red-50 ${whenCollapsed(collapsed, 'md:hidden')}`}
+            >
+              <RecruiterIcon name="right-from-bracket" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onLogout}
-            aria-label="Log out"
-            title={collapsed ? 'Log out' : undefined}
-            className={`mt-4 flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-sm font-bold text-red-500 transition-colors hover:bg-red-50 ${whenCollapsed(collapsed, 'md:justify-center md:px-0')}`}
-          >
-            <RecruiterIcon name="right-from-bracket" />
-            <span className={whenCollapsed(collapsed, 'md:hidden')}>Log out</span>
-          </button>
+          {collapsed && (
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label="Log out"
+              title="Log out"
+              className="mt-3 hidden w-full cursor-pointer items-center justify-center rounded-[8px] py-2 text-red-500 transition-colors hover:bg-red-50 md:flex"
+            >
+              <RecruiterIcon name="right-from-bracket" />
+            </button>
+          )}
         </div>
       </aside>
     </>
