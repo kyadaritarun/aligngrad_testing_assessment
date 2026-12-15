@@ -32,7 +32,7 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 // Apply global rate limiting across all administrative API endpoints
 app.use(rateLimiter(rateLimitConfig.relaxed));

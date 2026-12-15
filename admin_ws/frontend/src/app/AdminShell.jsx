@@ -7,6 +7,7 @@ import { PageActiveContext } from './PageActiveContext.js';
 import { useNavigation } from './NavigationContext.jsx';
 import AnalyticsPage from '../features/analytics/AnalyticsPage.jsx';
 import CandidatesPage from '../features/candidates/CandidatesPage.jsx';
+import StudentInvitePage from '../features/studentInvites/StudentInvitePage.jsx';
 import CertificateVerificationPage from '../features/certificates/CertificateVerificationPage.jsx';
 import CompaniesPage from '../features/companies/CompaniesPage.jsx';
 import CoursesPage from '../features/courses/CoursesPage.jsx';
@@ -23,6 +24,7 @@ const PAGES = {
   dashboard: DashboardPage,
   companies: CompaniesPage,
   candidates: CandidatesPage,
+  studentInvites: StudentInvitePage,
   certificates: CertificateVerificationPage,
   jobs: JobsPage,
   support: SupportPage,
