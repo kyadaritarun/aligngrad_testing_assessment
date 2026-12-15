@@ -2,13 +2,14 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
 const env = require('../../config/env');
-const { bulkInviteBodySchema } = require('./bulkInvite.validator');
+const { bulkInviteBodySchema, checkExistingEmailsSchema } = require('./bulkInvite.validator');
 const { buildStudentInvitationEmail } = require('./studentInvitationEmail');
 const {
   generateTempPassword,
   nextStudentRegNo,
   deduplicateRows,
   buildCampusEducation,
+  checkExistingInviteEmails,
   bulkCreateAndInviteStudents
 } = require('./bulkInvite.service');
 
@@ -150,4 +151,21 @@ test('bulkCreateAndInviteStudents commits new verified students, skips existing 
   } finally {
     env.CANDIDATE_PORTAL_URL = prevPortal;
   }
+});
+
+test('checkExistingInviteEmails returns matched lowercase emails with role and regNo', async () => {
+  const validPayload = checkExistingEmailsSchema.safeParse({ emails: [' Tarun@Edu.in ', 'new@edu.in'] });
+  assert.equal(validPayload.success, true);
+
+  const mockPool = {
+    query: async (sql, params) => {
+      assert.match(sql, /FROM "User" WHERE lower\("email"\)/);
+      assert.deepEqual(params[0], ['tarun@edu.in', 'new@edu.in']);
+      return { rows: [{ email: 'tarun@edu.in', role: 'STUDENT', regNo: 'CAN001' }] };
+    }
+  };
+  const result = await checkExistingInviteEmails(mockPool, validPayload.data.emails);
+  assert.deepEqual(result.existing, {
+    'tarun@edu.in': { role: 'STUDENT', regNo: 'CAN001' }
+  });
 });

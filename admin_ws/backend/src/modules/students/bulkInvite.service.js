@@ -128,6 +128,29 @@ async function dispatchInvitationEmails(createdAccounts, { welcomeMessage, mailS
   return results;
 }
 
+/** Looks up existing AlignGrad accounts case-insensitively by email (shared by pre-check & invite insert). */
+async function findExistingUsersByEmails(queryable, emails = []) {
+  const cleanEmails = [...new Set(emails.map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))];
+  if (cleanEmails.length === 0) return {};
+
+  const { rows: existingUsers } = await queryable.query(
+    'SELECT lower("email") AS "email", "role", "regNo" FROM "User" WHERE lower("email") = ANY($1::text[])',
+    [cleanEmails]
+  );
+
+  const map = {};
+  for (const row of existingUsers || []) {
+    map[row.email] = { role: row.role || 'USER', regNo: row.regNo || null };
+  }
+  return map;
+}
+
+/** Pre-flight preview check: returns existing DB users for uploaded spreadsheet emails. */
+async function checkExistingInviteEmails(db, emails = []) {
+  const existing = await findExistingUsersByEmails(db, emails);
+  return { existing };
+}
+
 /**
  * Inserts verified STUDENT users & profiles transactionally for non-existing emails,
  * then emails AlignGrad invitations containing generated credentials.
@@ -178,11 +201,7 @@ async function bulkCreateAndInviteStudents(
     await client.query('BEGIN');
 
     const emails = prepared.map((r) => r.email);
-    const { rows: existingUsers } = await client.query(
-      'SELECT lower("email") AS "email", "role", "regNo" FROM "User" WHERE lower("email") = ANY($1::text[])',
-      [emails]
-    );
-    const existingByEmail = new Map(existingUsers.map((u) => [u.email, u]));
+    const existingByEmail = await findExistingUsersByEmails(client, emails);
 
     const { rows: maxRows } = await client.query(
       `SELECT coalesce(max((substring("regNo" FROM '^CAN([0-9]+)$'))::int), 0) AS "maxNum" FROM "User" WHERE "role" = 'STUDENT'`
@@ -190,7 +209,7 @@ async function bulkCreateAndInviteStudents(
     let maxCanNum = Number(maxRows?.[0]?.maxNum) || 0;
 
     for (const student of prepared) {
-      const existing = existingByEmail.get(student.email);
+      const existing = existingByEmail[student.email];
       if (existing) {
         skippedExisting.push({
           name: student.name,
@@ -272,5 +291,7 @@ module.exports = {
   nextStudentRegNo,
   deduplicateRows,
   buildCampusEducation,
+  findExistingUsersByEmails,
+  checkExistingInviteEmails,
   bulkCreateAndInviteStudents
 };

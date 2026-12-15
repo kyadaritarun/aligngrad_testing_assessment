@@ -1,6 +1,25 @@
 const { getDB } = require('../../config/database');
-const { bulkInviteBodySchema } = require('./bulkInvite.validator');
-const { bulkCreateAndInviteStudents } = require('./bulkInvite.service');
+const { bulkInviteBodySchema, checkExistingEmailsSchema } = require('./bulkInvite.validator');
+const { bulkCreateAndInviteStudents, checkExistingInviteEmails } = require('./bulkInvite.service');
+
+exports.checkExistingEmails = async (req, res, next) => {
+  const parsed = checkExistingEmailsSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues?.[0];
+    return res.status(400).json({
+      success: false,
+      error: firstIssue?.message || 'Invalid email check payload.'
+    });
+  }
+
+  try {
+    const db = getDB();
+    const result = await checkExistingInviteEmails(db, parsed.data.emails);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    next(err);
+  }
+};
 
 exports.bulkInviteStudents = async (req, res, next) => {
   const parsed = bulkInviteBodySchema.safeParse(req.body || {});

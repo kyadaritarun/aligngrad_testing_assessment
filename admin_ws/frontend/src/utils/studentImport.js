@@ -1,4 +1,4 @@
-// Pure Excel/CSV student-row normalization, header alias mapping, and validation helpers.
+// Pure Excel/CSV student-row normalization, header alias mapping, DB pre-check evaluation, and chunking helpers.
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -33,10 +33,60 @@ function cleanCell(value) {
   return String(value).replace(/\s+/g, ' ').trim();
 }
 
-/** Normalizes raw parsed worksheet objects into validated student invite entries. */
-export function normalizeStudentRows(rawRows = []) {
+/**
+ * Re-evaluates validation errors, in-sheet email duplicates, and existing-account DB flags
+ * across rows (used both after parsing a spreadsheet and after inline edits/deletions).
+ */
+export function evaluateStudentRows(rows = [], existingMap = {}) {
   const seenEmails = new Set();
-  const normalized = [];
+
+  return rows.map((item, idx) => {
+    const name = cleanCell(item.name);
+    const college = cleanCell(item.college);
+    const email = cleanCell(item.email).toLowerCase();
+    const branch = cleanCell(item.branch);
+    const phone = cleanCell(item.phone);
+
+    const errors = [];
+    if (!name) errors.push('Missing name');
+    if (!college) errors.push('Missing college');
+    if (!email) errors.push('Missing email');
+    else if (!EMAIL_REGEX.test(email)) errors.push('Invalid email');
+    if (!branch) errors.push('Missing branch');
+    if (!phone || phone.length < 6) errors.push('Invalid phone');
+
+    let isDuplicate = false;
+    if (email && EMAIL_REGEX.test(email)) {
+      if (seenEmails.has(email)) {
+        isDuplicate = true;
+        errors.push('Duplicate email in sheet');
+      } else {
+        seenEmails.add(email);
+      }
+    }
+
+    const existingAccount = !isDuplicate && email ? existingMap[email] || null : null;
+
+    return {
+      ...item,
+      id: item.id || `row_${idx + 1}_${email || 'blank'}`,
+      rowNumber: item.rowNumber || idx + 2,
+      name,
+      college,
+      email,
+      branch,
+      phone,
+      errors,
+      isDuplicate,
+      existingAccount,
+      valid: errors.length === 0 && !existingAccount
+    };
+  });
+}
+
+/** Normalizes raw parsed worksheet objects into validated student invite entries. */
+export function normalizeStudentRows(rawRows = [], existingMap = {}) {
+  const mapped = [];
 
   rawRows.forEach((rawRow, index) => {
     if (!rawRow || typeof rawRow !== 'object') return;
@@ -49,51 +99,38 @@ export function normalizeStudentRows(rawRows = []) {
       }
     }
 
-    // Ignore completely blank trailing spreadsheet rows
     if (!record.name && !record.college && !record.email && !record.branch && !record.phone) {
       return;
     }
 
-    record.email = record.email.toLowerCase();
-
-    const errors = [];
-    if (!record.name) errors.push('Missing name');
-    if (!record.college) errors.push('Missing college');
-    if (!record.email) errors.push('Missing email');
-    else if (!EMAIL_REGEX.test(record.email)) errors.push('Invalid email');
-    if (!record.branch) errors.push('Missing branch');
-    if (!record.phone || record.phone.length < 6) errors.push('Invalid phone');
-
-    let isDuplicate = false;
-    if (record.email && EMAIL_REGEX.test(record.email)) {
-      if (seenEmails.has(record.email)) {
-        isDuplicate = true;
-        errors.push('Duplicate email in sheet');
-      } else {
-        seenEmails.add(record.email);
-      }
-    }
-
-    normalized.push({
-      id: `row_${index + 1}_${record.email || 'blank'}`,
-      rowNumber: index + 2, // 1-indexed spreadsheet row assuming header on row 1
-      ...record,
-      errors,
-      isDuplicate,
-      valid: errors.length === 0
+    mapped.push({
+      id: `row_${index + 1}_${record.email.toLowerCase() || 'blank'}`,
+      rowNumber: index + 2,
+      ...record
     });
   });
 
-  return normalized;
+  return evaluateStudentRows(mapped, existingMap);
+}
+
+/** Collects all valid unique lowercase emails for DB pre-check lookup. */
+export function collectValidEmails(rows = []) {
+  return [...new Set(
+    rows
+      .map((r) => cleanCell(r.email).toLowerCase())
+      .filter((email) => EMAIL_REGEX.test(email))
+  )];
 }
 
 export function extractBatchStats(rows = []) {
   const ready = rows.filter((r) => r.valid).length;
+  const existing = rows.filter((r) => Boolean(r.existingAccount)).length;
   const duplicates = rows.filter((r) => r.isDuplicate).length;
-  const invalid = rows.filter((r) => !r.valid && !r.isDuplicate).length;
+  const invalid = rows.filter((r) => !r.valid && !r.isDuplicate && !r.existingAccount).length;
   return {
     total: rows.length,
     ready,
+    existing,
     invalid,
     duplicates
   };

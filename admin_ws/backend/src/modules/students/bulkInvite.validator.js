@@ -18,8 +18,16 @@ const bulkInviteBodySchema = z.object({
   welcomeMessage: z.string().trim().max(1000).optional().default('')
 });
 
+const checkExistingEmailsSchema = z.object({
+  emails: z
+    .array(z.string().trim().toLowerCase().email())
+    .min(1)
+    .max(1000)
+});
+
 module.exports = {
   MAX_BATCH_SIZE,
   studentInviteRowSchema,
-  bulkInviteBodySchema
+  bulkInviteBodySchema,
+  checkExistingEmailsSchema
 };

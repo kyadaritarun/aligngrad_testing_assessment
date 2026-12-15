@@ -96,6 +96,7 @@ export const adminApi = {
   getDashboardStats: () => getJson('/dashboard/stats'),
   getOpportunityMetrics: () => getJson('/dashboard/opportunities'),
   getStudents: () => getJson('/student'),
+  checkExistingInviteEmails: (emails) => strict(postJson('/student/bulk-invite/check', { emails })),
   bulkInviteStudents: (payload) => strict(postJson('/student/bulk-invite', payload)),
   getInstitutionCertificates: () => strict(getJson('/certificates')),
   reviewInstitutionCertificate: (studentId, certIndex, decision, reason) =>

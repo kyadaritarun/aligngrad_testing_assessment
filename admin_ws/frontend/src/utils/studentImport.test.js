@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   chunkRows,
+  collectValidEmails,
+  evaluateStudentRows,
   extractBatchStats,
   mergeBulkInviteReports,
   normalizeStudentRows,
@@ -41,9 +43,33 @@ test('normalizeStudentRows trims fields, skips trailing blank rows, and flags du
   assert.deepEqual(extractBatchStats(rows), {
     total: 3,
     ready: 1,
+    existing: 0,
     invalid: 1,
     duplicates: 1
   });
+});
+
+test('evaluateStudentRows flags existing DB accounts and unlocks row when edited to a new email', () => {
+  const existingMap = { 'tarun@edu.in': { role: 'STUDENT', regNo: 'CAN001' } };
+  const initial = normalizeStudentRows([
+    { Name: 'Tarun', College: 'CVR', Email: 'tarun@edu.in', Branch: 'CSE', Phone: '9876543210' },
+    { Name: 'Fresh', College: 'VNR', Email: 'fresh@edu.in', Branch: 'IT', Phone: '9123456789' }
+  ], existingMap);
+
+  assert.deepEqual(collectValidEmails(initial), ['tarun@edu.in', 'fresh@edu.in']);
+  assert.equal(initial[0].valid, false);
+  assert.deepEqual(initial[0].existingAccount, { role: 'STUDENT', regNo: 'CAN001' });
+  assert.equal(initial[1].valid, true);
+  assert.deepEqual(extractBatchStats(initial), { total: 2, ready: 1, existing: 1, invalid: 0, duplicates: 0 });
+
+  // Admin edits row 0 to a corrected email not in DB
+  const edited = evaluateStudentRows(
+    initial.map((r, idx) => (idx === 0 ? { ...r, email: 'tarun.new@edu.in' } : r)),
+    existingMap
+  );
+  assert.equal(edited[0].valid, true);
+  assert.equal(edited[0].existingAccount, null);
+  assert.equal(extractBatchStats(edited).ready, 2);
 });
 
 test('chunkRows splits batches evenly and mergeBulkInviteReports combines chunk summaries and results', () => {
