@@ -21,7 +21,13 @@ import { Panel } from '../../components/ui/Panel.jsx';
 import Pill from '../../components/ui/Pill.jsx';
 import Tabs from '../../components/ui/Tabs.jsx';
 import { downloadSampleStudentTemplate, parseSpreadsheetFile } from '../../utils/excelWorkbook.js';
-import { extractBatchStats, normalizeStudentRows } from '../../utils/studentImport.js';
+import {
+  INVITE_CHUNK_SIZE,
+  chunkRows,
+  extractBatchStats,
+  mergeBulkInviteReports,
+  normalizeStudentRows
+} from '../../utils/studentImport.js';
 
 const DEFAULT_WELCOME_NOTE =
   'Welcome to AlignGrad! Your campus profile has been pre-created so you can verify your skills, apply for jobs and internships, and connect with recruiters.';
@@ -44,6 +50,7 @@ export default function StudentInvitePage() {
   const [welcomeMessage, setWelcomeMessage] = useState(DEFAULT_WELCOME_NOTE);
   const [parsing, setParsing] = useState(false);
   const [sending, setSending] = useState(false);
+  const [progress, setProgress] = useState(null); // { processed, total, currentBatch, totalBatches }
   const [error, setError] = useState('');
   const [report, setReport] = useState(null);
 
@@ -95,6 +102,7 @@ export default function StudentInvitePage() {
   const clearUpload = () => {
     setRows([]);
     setFileName('');
+    setProgress(null);
     setError('');
     setReport(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -104,24 +112,67 @@ export default function StudentInvitePage() {
     if (validRows.length === 0 || sending) return;
     setSending(true);
     setError('');
+
+    const batches = chunkRows(validRows, INVITE_CHUNK_SIZE);
+    const totalStudents = validRows.length;
+    const partialReports = [];
+    let processed = 0;
+
+    setProgress({
+      processed: 0,
+      total: totalStudents,
+      currentBatch: 1,
+      totalBatches: batches.length
+    });
+
     try {
-      const payload = {
-        rows: validRows.map(({ name, college, email, branch, phone }) => ({
-          name,
-          college,
-          email,
-          branch,
-          phone
-        })),
-        welcomeMessage: welcomeMessage.trim()
-      };
-      const res = await adminApi.bulkInviteStudents(payload);
-      setReport(res);
+      const trimmedWelcome = welcomeMessage.trim();
+      for (let i = 0; i < batches.length; i += 1) {
+        const batch = batches[i];
+        setProgress({
+          processed,
+          total: totalStudents,
+          currentBatch: i + 1,
+          totalBatches: batches.length
+        });
+
+        const payload = {
+          rows: batch.map(({ name, college, email, branch, phone }) => ({
+            name,
+            college,
+            email,
+            branch,
+            phone
+          })),
+          welcomeMessage: trimmedWelcome
+        };
+        const res = await adminApi.bulkInviteStudents(payload);
+        partialReports.push(res);
+        processed += batch.length;
+
+        setProgress({
+          processed,
+          total: totalStudents,
+          currentBatch: Math.min(i + 2, batches.length),
+          totalBatches: batches.length
+        });
+      }
+
+      setReport(mergeBulkInviteReports(partialReports));
       students.reload();
     } catch (err) {
-      setError(err?.message || 'Unable to send student invitations right now.');
+      if (partialReports.length > 0) {
+        setReport(mergeBulkInviteReports(partialReports));
+        students.reload();
+        setError(
+          `Processed ${processed} of ${totalStudents} students before a batch failed: ${err?.message || 'Network or server error.'}`
+        );
+      } else {
+        setError(err?.message || 'Unable to send student invitations right now.');
+      }
     } finally {
       setSending(false);
+      setProgress(null);
     }
   };
 
@@ -346,18 +397,40 @@ export default function StudentInvitePage() {
                 />
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs text-muted">
-                    Each student receives a generated login password + direct Sign-In button. Existing accounts will be skipped cleanly.
+                    Sent automatically in batches of {INVITE_CHUNK_SIZE} so large uploads never time out. Existing accounts are skipped cleanly.
                   </span>
                   <Button
                     onClick={handleSendInvitations}
                     disabled={sending || validRows.length === 0}
                   >
                     <Send className="size-4" aria-hidden="true" />
-                    {sending
-                      ? `Creating & emailing ${validRows.length} student${validRows.length === 1 ? '' : 's'}…`
+                    {sending && progress
+                      ? `Sending ${progress.processed} / ${progress.total}…`
                       : `Save & Send ${validRows.length} Invitation${validRows.length === 1 ? '' : 's'}`}
                   </Button>
                 </div>
+
+                {sending && progress && (
+                  <div className="mt-4 rounded-lg border border-line bg-subtle/50 p-3.5" role="status" aria-live="polite">
+                    <div className="mb-1.5 flex items-center justify-between text-xs font-semibold text-ink-2">
+                      <span>
+                        Sending batch {progress.currentBatch} of {progress.totalBatches}…
+                      </span>
+                      <span className="tabular-nums">
+                        {progress.processed} / {progress.total} students (
+                        {progress.total > 0 ? Math.round((progress.processed / progress.total) * 100) : 0}%)
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-line">
+                      <div
+                        className="h-full rounded-full bg-accent transition-[width] duration-300"
+                        style={{
+                          width: `${progress.total > 0 ? Math.round((progress.processed / progress.total) * 100) : 0}%`
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
               </Panel>
 
               <Panel className="overflow-hidden">

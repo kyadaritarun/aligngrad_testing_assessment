@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractBatchStats, normalizeStudentRows, resolveColumnField } from './studentImport.js';
+import {
+  chunkRows,
+  extractBatchStats,
+  mergeBulkInviteReports,
+  normalizeStudentRows,
+  resolveColumnField
+} from './studentImport.js';
 
 test('resolveColumnField maps common Excel/CSV column header aliases cleanly', () => {
   assert.equal(resolveColumnField('Student Name'), 'name');
@@ -38,4 +44,33 @@ test('normalizeStudentRows trims fields, skips trailing blank rows, and flags du
     invalid: 1,
     duplicates: 1
   });
+});
+
+test('chunkRows splits batches evenly and mergeBulkInviteReports combines chunk summaries and results', () => {
+  const input = Array.from({ length: 45 }, (_, i) => ({ email: `s${i}@edu.in` }));
+  const chunks = chunkRows(input, 20);
+  assert.equal(chunks.length, 3);
+  assert.equal(chunks[0].length, 20);
+  assert.equal(chunks[1].length, 20);
+  assert.equal(chunks[2].length, 5);
+
+  const merged = mergeBulkInviteReports([
+    {
+      summary: { totalSubmitted: 20, invited: 18, emailFailed: 1, skippedExisting: 1, duplicates: 0 },
+      results: [{ email: 'a@edu.in', status: 'INVITED' }]
+    },
+    {
+      summary: { totalSubmitted: 25, invited: 24, emailFailed: 0, skippedExisting: 1, duplicates: 0 },
+      results: [{ email: 'b@edu.in', status: 'INVITED' }]
+    }
+  ]);
+
+  assert.deepEqual(merged.summary, {
+    totalSubmitted: 45,
+    invited: 42,
+    emailFailed: 1,
+    skippedExisting: 2,
+    duplicates: 0
+  });
+  assert.equal(merged.results.length, 2);
 });

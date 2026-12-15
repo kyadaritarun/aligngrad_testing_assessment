@@ -98,3 +98,42 @@ export function extractBatchStats(rows = []) {
     duplicates
   };
 }
+
+export const INVITE_CHUNK_SIZE = 20;
+
+/** Splits an array into fixed-size chunks so each bulk-invite request completes quickly. */
+export function chunkRows(rows = [], chunkSize = INVITE_CHUNK_SIZE) {
+  const size = Math.max(1, Number(chunkSize) || INVITE_CHUNK_SIZE);
+  const chunks = [];
+  for (let i = 0; i < rows.length; i += size) {
+    chunks.push(rows.slice(i, i + size));
+  }
+  return chunks;
+}
+
+/** Combines multiple chunk responses from /student/bulk-invite into one unified report. */
+export function mergeBulkInviteReports(reports = []) {
+  const summary = {
+    totalSubmitted: 0,
+    invited: 0,
+    emailFailed: 0,
+    skippedExisting: 0,
+    duplicates: 0
+  };
+  const results = [];
+
+  for (const rep of reports) {
+    if (!rep) continue;
+    const s = rep.summary || {};
+    summary.totalSubmitted += Number(s.totalSubmitted) || 0;
+    summary.invited += Number(s.invited) || 0;
+    summary.emailFailed += Number(s.emailFailed) || 0;
+    summary.skippedExisting += Number(s.skippedExisting) || 0;
+    summary.duplicates += Number(s.duplicates) || 0;
+    if (Array.isArray(rep.results)) {
+      results.push(...rep.results);
+    }
+  }
+
+  return { success: true, summary, results };
+}

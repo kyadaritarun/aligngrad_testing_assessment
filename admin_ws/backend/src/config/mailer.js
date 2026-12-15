@@ -13,6 +13,9 @@ function isMailerConfigured() {
 function getTransporter() {
   if (!transporter) {
     transporter = nodemailer.createTransport({
+      pool: true,
+      maxConnections: 3,
+      maxMessages: 100,
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
       secure: env.SMTP_SECURE,
