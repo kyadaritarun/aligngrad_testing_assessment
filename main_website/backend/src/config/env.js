@@ -114,6 +114,8 @@ const env = {
   INTERNAL_LEARN_API_KEY: (process.env.INTERNAL_LEARN_API_KEY || '').trim(),
   // Base URL for learn.aligngrad public/partner endpoints (e.g. http://localhost:5003/api).
   LEARN_API_BASE_URL: String(process.env.LEARN_API_BASE_URL || '').trim().replace(/\/+$/, ''),
+  // Public landing URL for learn.aligngrad (Skills & tests "Learn more" link).
+  LEARN_PORTAL_URL: String(process.env.LEARN_PORTAL_URL || 'https://learn.aligngrad.com').trim().replace(/\/+$/, ''),
   // Student referral reward amounts in whole INR (default ₹200 referrer, ₹50 friend; 0 disables).
   REFERRAL_REFERRER_REWARD_INR: Number.isNaN(parseInt(process.env.REFERRAL_REFERRER_REWARD_INR, 10))
     ? 200

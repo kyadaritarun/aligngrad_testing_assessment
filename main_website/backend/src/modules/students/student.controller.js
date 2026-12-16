@@ -554,7 +554,7 @@ exports.submitTest = async (req, res) => {
 };
 
 // The retake wait and the tries per skill (2 tries, a 3rd after a full video): testTries.js.
-const { MAX_TRIES, LEARN_URL, retakeAfter, skillKey, getTestTries } = require('./testTries');
+const { MAX_TRIES, getLearnUrl, retakeAfter, skillKey, getTestTries } = require('./testTries');
 
 exports.getTechnicalSkills = async (req, res) => {
   try {
@@ -600,7 +600,7 @@ exports.getTechnicalSkills = async (req, res) => {
           retakeAt: tried.retakeAt, // can't be tested again before this
           retakeDays: env.SKILL_TEST_RETAKE_DAYS, // wait after starting a test (0 = none)
           tries: { state: tried.state, used: tried.triesUsed, max: MAX_TRIES }, // open | wait | needsVideo | learnMore
-          learnUrl: LEARN_URL
+          learnUrl: getLearnUrl()
         };
       });
 
@@ -683,7 +683,7 @@ exports.generateSkillTest = async (req, res) => {
     // only after a full video of the skill's course watched since try 2, then learn.aligngrad.com.
     const { state, retakeAt } = (await getTestTries(req.user.id, [skillName])).get(skillKey(skillName));
     if (state === 'learnMore') {
-      return res.status(403).json({ error: `You’ve used your ${skillName} tests. Learn more on learn.aligngrad.com.`, state, learnUrl: LEARN_URL });
+      return res.status(403).json({ error: `You’ve used your ${skillName} tests. Learn more on learn.aligngrad.com.`, state, learnUrl: getLearnUrl() });
     }
     if (state === 'needsVideo') {
       return res.status(403).json({ error: `Watch a ${skillName} video to unlock your last try.`, state, retakeAt });

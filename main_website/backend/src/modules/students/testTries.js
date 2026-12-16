@@ -16,7 +16,8 @@ const { teachesSkill, lessonIdsOf, hasTimedVideo } = require('../courses/courseS
 const MAX_TRIES = 3;
 const FREE_TRIES = 2;
 const FULL_VIDEO_SHARE = 0.95; // "a full video": 95% of its length played, for rounding and end credits
-const LEARN_URL = 'https://learn.aligngrad.com';
+const LEARN_URL = env.LEARN_PORTAL_URL || 'https://learn.aligngrad.com';
+const getLearnUrl = () => env.LEARN_PORTAL_URL || 'https://learn.aligngrad.com';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const skillKey = (name) => String(name || '').trim().toLowerCase();
@@ -113,6 +114,7 @@ module.exports = {
   FREE_TRIES,
   FULL_VIDEO_SHARE,
   LEARN_URL,
+  getLearnUrl,
   skillKey,
   retakeAfter,
   retakeDates,
