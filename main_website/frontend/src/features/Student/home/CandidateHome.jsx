@@ -5,6 +5,7 @@ import { getApplicationStage } from '../../../utils/hiringProgress';
 import { getProfileCompletionDetails } from '../../../utils/profileCompleteness';
 import { skillHasTest } from '../profile/profileRules';
 import { BODY, CARD, GRADIENT, GRADIENT_X, HEADING_FONT, INK, MUTED, PAGE, PRIMARY, SECONDARY, SMALL, SOFT } from '../profile/profileTheme';
+import CompanyTile from '../components/CompanyTile';
 import {
   STAGES,
   applyNowJobs,
@@ -14,7 +15,6 @@ import {
   funnelSteps,
   gapText,
   greeting,
-  initialOf,
   marketDemand,
   oneSkillAwayJobs,
   openJobs,
@@ -23,20 +23,11 @@ import {
   placeText,
   plural,
   roundText,
-  tileColor,
   todayText
 } from './homeData';
 import { matchSummary } from '../jobs/jobsData';
 
 const LINK_BUTTON = 'inline-flex items-center gap-1 rounded-[6px] font-semibold text-[#0167F6] hover:text-[#0052C8] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6]';
-
-function Tile({ name, size = 40 }) {
-  return (
-    <span aria-hidden="true" style={{ width: size, height: size, background: tileColor(name) }} className="flex shrink-0 items-center justify-center rounded-[10px] text-[16px] font-bold text-white">
-      {initialOf(name)}
-    </span>
-  );
-}
 
 function SectionTitle({ id, children, action }) {
   return (
@@ -227,7 +218,7 @@ export default function CandidateHome({ profile, user, jobs = [], applications =
                     return (
                       <button key={job.id} type="button" onClick={() => openBrief(job)} className={`${CARD} flex flex-col gap-2.5 p-[18px] text-left transition-shadow hover:border-[#6378F9] hover:shadow-[0_14px_30px_-18px_rgba(14,27,61,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6]`}>
                         <span className="flex items-center gap-3">
-                          <Tile name={company || job.title} />
+                          <CompanyTile name={company || job.title} logoUrl={job.company?.logoUrl} size={40} radius={10} />
                           <span className="flex min-w-0 flex-col">
                             <span className={`truncate text-[15px] font-bold ${INK}`}>{job.title}</span>
                             {company && <span className={`truncate text-[13.5px] ${MUTED}`}>{company}</span>}
@@ -255,7 +246,7 @@ export default function CandidateHome({ profile, user, jobs = [], applications =
                   const company = companyOf(job);
                   return (
                     <div key={job.id} className="flex flex-wrap items-center gap-3.5 border-t border-[#EEF0F6] px-5 py-3.5">
-                      <Tile name={company || job.title} />
+                      <CompanyTile name={company || job.title} logoUrl={job.company?.logoUrl} size={40} radius={10} />
                       <button type="button" onClick={() => openBrief(job)} className="flex min-w-0 flex-[1_1_220px] flex-col text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6]">
                         <span className={`text-[15px] font-semibold ${INK} hover:text-[#0167F6]`}>{[job.title, company].filter(Boolean).join(' · ')}</span>
                         <span className="font-semibold text-[#9A3412]">{gapText(missing)}</span>
@@ -356,7 +347,7 @@ export default function CandidateHome({ profile, user, jobs = [], applications =
                   const note = { APPLIED: 'waiting for review', SHORTLISTED: 'shortlisted', INTERVIEW: round || 'in interviews', HIRED: 'selected', REJECTED: 'not progressed' }[stage];
                   return (
                     <button key={app.id} type="button" onClick={() => goToTab?.('progress', { stage, applicationId: app.id })} className="flex flex-wrap items-center gap-3.5 border-t border-[#EEF0F6] px-5 py-3.5 text-left hover:bg-[#FBFCFF] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0167F6]">
-                      <Tile name={company || app.job?.title} />
+                      <CompanyTile name={company || app.job?.title} logoUrl={app.job?.company?.logoUrl} size={40} radius={10} />
                       <span className="flex min-w-0 flex-[1_1_220px] flex-col">
                         <span className={`text-[15px] font-semibold ${INK}`}>{[app.job?.title, company].filter(Boolean).join(' · ')}</span>
                         <span className={MUTED}>{[app.createdAt && `Applied ${formatShortDate(app.createdAt)}`, note].filter(Boolean).join(' · ')}</span>

@@ -2,21 +2,14 @@ import { useEffect, useState } from 'react';
 import { BadgeCheck, LogIn } from 'lucide-react';
 import { apiFetch } from '../../../services/apiClient';
 import { BODY, CARD, HEADING_FONT, INK, MUTED, PAGE, PRIMARY, SECONDARY } from '../profile/profileTheme';
-import { closesText, companyOf, initialOf, kindText, lines, payText, placeText, postedText, tileColor } from '../jobs/jobsData';
+import CompanyTile from '../components/CompanyTile';
+import { closesText, companyOf, kindText, lines, payText, placeText, postedText } from '../jobs/jobsData';
 
 // Signing in or registering is the next step for every action on this page.
 const SIGN_UP = '/?auth_prompt=signup_required';
 const goToSignUp = () => {
   window.location.href = SIGN_UP;
 };
-
-function Tile({ name, size }) {
-  return (
-    <span aria-hidden="true" style={{ width: size, height: size, background: tileColor(name), fontSize: Math.round(size * 0.4) }} className="flex shrink-0 items-center justify-center rounded-[14px] font-bold text-white">
-      {initialOf(name)}
-    </span>
-  );
-}
 
 const Heading = ({ children }) => (
   <h2 className="m-0 text-[17px]">
@@ -52,7 +45,7 @@ function JobView({ job }) {
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5">
       <article aria-label="Job" className={`${CARD} flex flex-col gap-5 p-5 sm:p-6`}>
         <div className="flex flex-wrap items-start gap-4">
-          <Tile name={company || job.title} size={64} />
+          <CompanyTile name={company || job.title} logoUrl={job.company?.logoUrl} size={64} radius={14} />
           <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-1">
             <h1 className="m-0 text-[26px] leading-tight">
               <span className={`${HEADING_FONT} break-words font-bold ${INK}`}>{job.title}</span>

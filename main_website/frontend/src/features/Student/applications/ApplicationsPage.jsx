@@ -121,7 +121,7 @@ export default function ApplicationsPage({ applications = [], loading, error, on
                     className={`flex w-full flex-col gap-2.5 rounded-[14px] bg-white p-4 text-left transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6] ${on ? 'border-2 border-[#0167F6] p-[15px] shadow-[0_12px_28px_-18px_rgba(1,103,246,0.8)]' : 'border border-[#E1E5F2] hover:border-[#6378F9]'}`}
                   >
                     <span className="flex items-center gap-3">
-                      <Tile name={company || app.job?.title} size={40} />
+                      <Tile name={company || app.job?.title} logoUrl={app.job?.company?.logoUrl} size={40} />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className={`text-[15px] font-bold ${INK}`}>{app.job?.title || 'Job'}</span>
                         <span className={`text-[14px] ${MUTED}`}>{[company, app.createdAt && `applied ${formatShortDate(app.createdAt)}`].filter(Boolean).join(' · ')}</span>

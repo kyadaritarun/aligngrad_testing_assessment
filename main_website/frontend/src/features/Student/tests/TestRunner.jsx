@@ -5,7 +5,8 @@ import { SERVER_MESSAGE, apiFetch, userMessage } from '../../../services/apiClie
 import { layerTarget } from '../profile/floatingList';
 import { BODY, HEADING_FONT, INK, MUTED, PRIMARY, SECONDARY } from '../profile/profileTheme';
 import { ConfirmDialog, ErrorBanner, Spinner } from '../profile/ui';
-import { companyOf, initialOf, payText, placeText, tileColor } from '../home/homeData';
+import CompanyTile from '../components/CompanyTile';
+import { companyOf, payText, placeText } from '../home/homeData';
 import { PASS_MARK, TEST_MINUTES, clock, focusTopics, formatShortDate, looksLikeCode, parseQuestion, retakeText } from './testsData';
 
 // A skill whose tries are used up for now (server: students/testTries.js) → { state, message, learnUrl }, else null.
@@ -435,9 +436,7 @@ export default function TestRunner({ test, previous, testedAt, retakeAt = null, 
                 <div className="flex flex-col gap-2.5 rounded-[14px] bg-[linear-gradient(135deg,#E8EEFF,#F1ECFF)] p-4">
                   <span className="text-[12.5px] font-bold uppercase tracking-[0.05em] text-[#0B3FA8]">{opened.length === 1 ? 'New job open to you' : `${opened.length} new jobs open to you`}</span>
                   <span className="flex items-center gap-3">
-                    <span aria-hidden="true" style={{ background: tileColor(companyOf(opened[0]) || opened[0].title) }} className="flex size-10 shrink-0 items-center justify-center rounded-[10px] font-bold text-white">
-                      {initialOf(companyOf(opened[0]) || opened[0].title)}
-                    </span>
+                    <CompanyTile name={companyOf(opened[0]) || opened[0].title} logoUrl={opened[0].company?.logoUrl} size={40} radius={10} />
                     <span className="flex min-w-0 flex-col">
                       <span className={`font-bold ${INK}`}>{[opened[0].title, companyOf(opened[0])].filter(Boolean).join(' · ')}</span>
                       <span className={`text-[14px] ${BODY}`}>{[placeText(opened[0]), payText(opened[0]), 'you now meet every bar'].filter(Boolean).join(' · ')}</span>

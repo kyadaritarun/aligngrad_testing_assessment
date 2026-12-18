@@ -3,15 +3,8 @@ import { BadgeCheck, CheckCircle2, Download, GraduationCap, Lock, Plus, Share2 }
 import { BODY, CARD, GRADIENT, HEADING_FONT, INK, MUTED, PRIMARY, SECONDARY, SMALL, SOFT } from '../profile/profileTheme';
 import { ConfirmDialog } from '../profile/ui';
 import { downloadJobBrief } from './jobBriefPdf';
-import { closesText, companyOf, evaluateBars, initialOf, kindText, lines, matchParts, payText, placeText, postedText, tileColor } from './jobsData';
-
-function Tile({ name, size }) {
-  return (
-    <span aria-hidden="true" style={{ width: size, height: size, background: tileColor(name), fontSize: Math.round(size * 0.4) }} className="flex shrink-0 items-center justify-center rounded-[12px] font-bold text-white">
-      {initialOf(name)}
-    </span>
-  );
-}
+import CompanyTile from '../components/CompanyTile';
+import { closesText, companyOf, evaluateBars, kindText, lines, matchParts, payText, placeText, postedText } from './jobsData';
 
 const SubHeading = ({ children }) => (
   <h3 className="m-0 text-[16px]">
@@ -105,7 +98,7 @@ export default function JobDetail({ job, profile, onOpenApply, onTakeTest, onAdd
   return (
     <article aria-label="Job details" className={`${CARD} flex min-w-0 flex-col overflow-hidden`}>
       <div className="flex flex-wrap items-start gap-4 border-b border-[#EEF0F6] p-5 sm:p-6">
-        <Tile name={company || job.title} size={56} />
+        <CompanyTile name={company || job.title} logoUrl={job.company?.logoUrl} size={56} radius={12} />
         <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-1">
           <h2 className="m-0 text-[22px] leading-tight">
             <span className={`${HEADING_FONT} break-words font-bold ${INK}`}>{job.title}</span>

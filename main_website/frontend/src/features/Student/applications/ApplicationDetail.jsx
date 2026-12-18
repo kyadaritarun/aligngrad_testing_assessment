@@ -1,15 +1,12 @@
 import { CalendarClock } from 'lucide-react';
 import { formatScreeningAnswer } from '../../../constants/screeningQuestions';
 import { evaluateBars } from '../jobs/jobsData';
+import CompanyTile from '../components/CompanyTile';
 import { BODY, CARD, HEADING_FONT, INK, MUTED } from '../profile/profileTheme';
-import { STAGE, companyOf, getApplicationStage, initialOf, liveRound, payText, placeText, progressSteps, roundFeedback, statusNote, tileColor } from './applicationsData';
+import { STAGE, companyOf, getApplicationStage, liveRound, payText, placeText, progressSteps, roundFeedback, statusNote } from './applicationsData';
 
-export function Tile({ name, size }) {
-  return (
-    <span aria-hidden="true" style={{ width: size, height: size, background: tileColor(name), fontSize: Math.round(size * 0.4) }} className="flex shrink-0 items-center justify-center rounded-[12px] font-bold text-white">
-      {initialOf(name)}
-    </span>
-  );
+export function Tile({ name, logoUrl, size = 40 }) {
+  return <CompanyTile name={name} logoUrl={logoUrl} size={size} radius={12} />;
 }
 
 export function StageBadge({ stage }) {
@@ -88,7 +85,7 @@ export default function ApplicationDetail({ app, profile }) {
   return (
     <article aria-label="Application details" className={`${CARD} flex min-w-0 flex-col overflow-hidden`}>
       <div className="flex flex-wrap items-start gap-4 border-b border-[#EEF0F6] p-5 sm:p-6">
-        <Tile name={company || job.title} size={52} />
+        <Tile name={company || job.title} logoUrl={job.company?.logoUrl} size={52} />
         <div className="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
           <h2 className="m-0 text-[21px] leading-tight">
             <span className={`${HEADING_FONT} break-words font-bold ${INK}`}>{job.title || 'Job'}</span>

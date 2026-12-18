@@ -6,6 +6,7 @@ import { FREE_PLAN_JOB_LIMIT } from '../../../utils/jobAccess';
 import StudentProDialog from '../profile/dialogs/StudentProDialog';
 import { cleanDigits, cleanLine, cleanSkill } from '../profile/profileRules';
 import { BODY, CARD, GRADIENT, HEADING_FONT, INK, MUTED, PAGE, PRIMARY, SECONDARY, SMALL } from '../profile/profileTheme';
+import CompanyTile from '../components/CompanyTile';
 import { ComboInput, Dropdown } from '../profile/ui';
 import ApplyDialog from './ApplyDialog';
 import JobDetail, { LockedDetail } from './JobDetail';
@@ -21,7 +22,6 @@ import {
   evaluateBars,
   gapText,
   inTab,
-  initialOf,
   jobStatus,
   kindText,
   matchesFilters,
@@ -30,8 +30,7 @@ import {
   postedText,
   sortJobs,
   verifiedText,
-  tabFor,
-  tileColor
+  tabFor
 } from './jobsData';
 
 const PAGE_SIZE = 10; // jobs shown at a time in the list
@@ -323,9 +322,7 @@ export default function JobsPage({ profile, user, token, jobs = [], isPremium, i
                         className={`flex w-full flex-col gap-2 rounded-[14px] bg-white p-4 text-left transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6] ${on ? 'border-2 border-[#0167F6] p-[15px] shadow-[0_12px_28px_-18px_rgba(1,103,246,0.8)]' : 'border border-[#E1E5F2] hover:border-[#6378F9]'}`}
                       >
                         <span className="flex items-start gap-3">
-                          <span aria-hidden="true" style={{ background: tileColor(company || job.title) }} className="flex size-10 shrink-0 items-center justify-center rounded-[10px] text-[16px] font-bold text-white">
-                            {initialOf(company || job.title)}
-                          </span>
+                          <CompanyTile name={company || job.title} logoUrl={job.company?.logoUrl} size={40} radius={10} />
                           <span className="flex min-w-0 flex-1 flex-col">
                             <span className={`text-[15px] font-bold ${INK}`}>{job.title}</span>
                             <span className={`text-[14px] ${MUTED}`}>

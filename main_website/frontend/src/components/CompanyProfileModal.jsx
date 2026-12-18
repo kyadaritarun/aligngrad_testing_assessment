@@ -62,9 +62,9 @@ export default function CompanyProfileModal({ companyId, isOpen, onClose, token,
             
             {/* Header info */}
             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-              <div className="w-20 h-20 rounded-2xl bg-surface-container-low border border-outline-variant flex items-center justify-center overflow-hidden shrink-0 shadow-md">
+              <div className="w-20 h-20 rounded-2xl bg-white border border-outline-variant flex items-center justify-center overflow-hidden shrink-0 shadow-md p-1.5">
                 {company.logoUrl ? (
-                  <img src={company.logoUrl} alt="Logo" className="w-full h-full object-cover" />
+                  <img src={company.logoUrl} alt="Logo" className="w-full h-full object-contain" />
                 ) : (
                   <Building className="w-10 h-10 text-on-surface-variant/40" />
                 )}

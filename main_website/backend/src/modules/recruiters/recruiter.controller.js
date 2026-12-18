@@ -128,6 +128,7 @@ exports.updateCompany = async (req, res) => {
       where: { userId: req.user.id },
       data: req.body
     });
+    invalidate('jobs:');
     res.json(withVerificationStatus(updated));
   } catch (err) {
     console.error(err);
