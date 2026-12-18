@@ -147,8 +147,12 @@ export default function RecruiterSidebar({ navItems, activeItemId, onNavigate, c
             title={collapsed ? displayName : undefined}
             className={`flex items-center gap-2.5 rounded-[12px] border border-slate-100 bg-slate-50 p-3 ${whenCollapsed(collapsed, 'md:justify-center md:border-0 md:bg-transparent md:p-0')}`}
           >
-            <div className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[8px] font-bold text-white ${BRAND_GRADIENT}`}>
-              {company?.logoUrl ? <img src={company.logoUrl} alt="" className="size-full object-cover" /> : displayName.charAt(0).toUpperCase()}
+            <div
+              className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[8px] font-bold ${
+                company?.logoUrl ? 'border border-[#E4E6EA] bg-white' : `text-white ${BRAND_GRADIENT}`
+              }`}
+            >
+              {company?.logoUrl ? <img src={company.logoUrl} alt="" className="size-full object-contain p-0.5" /> : displayName.charAt(0).toUpperCase()}
             </div>
             <div className={`min-w-0 flex-1 ${whenCollapsed(collapsed, 'md:hidden')}`}>
               <p className="truncate text-sm font-bold text-[#023836]">{displayName}</p>
