@@ -7,7 +7,8 @@ process.env.DATABASE_URL = 'postgresql://test:test@127.0.0.1:1/none?schema=test'
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const database = require('../../config/database');
-const { deletePackage } = require('./pricing.controller');
+const { deletePackage, updatePackage } = require('./pricing.controller');
+const { createPackageSchema } = require('./pricing.validator');
 
 /** A fake db holding one plan and its order counts; records whether DELETE ran. */
 function fakeDb({ pkg, paid = 0, pending = 0 }) {
@@ -67,4 +68,37 @@ test('the free plan and a missing plan are refused', async () => {
   const missing = await remove({ pkg: null });
   assert.equal(missing.res.statusCode, 404);
   assert.equal(missing.deleted, false);
+});
+
+test('student plans support jobApplyLimit/gigApplyLimit, while purchasable paid plans stay >= ₹1', async () => {
+  const validStudent = createPackageSchema.body.safeParse({
+    role: 'STUDENT',
+    label: 'Pro Mini',
+    amount: 29900,
+    durationMonths: 3,
+    jobApplyLimit: 25,
+    gigApplyLimit: 10
+  });
+  assert.equal(validStudent.success, true);
+
+  const zeroPaid = createPackageSchema.body.safeParse({
+    role: 'STUDENT',
+    label: 'Free Attempt',
+    amount: 0
+  });
+  assert.equal(zeroPaid.success, false);
+
+  const studentFree = { code: 'STUDENT_FREE', role: 'STUDENT', label: 'Free plan', amount: 0, purchasable: false };
+  database.getDB = () => ({
+    query: async (sql, params) => {
+      if (sql.startsWith('UPDATE "Package"')) return { rows: [{ ...studentFree, jobApplyLimit: params[1], gigApplyLimit: params[2] }] };
+      if (sql.startsWith('SELECT')) return { rows: [studentFree] };
+      throw new Error(`unexpected query: ${sql}`);
+    }
+  });
+  const res = fakeRes();
+  await updatePackage({ params: { code: 'STUDENT_FREE' }, body: { jobApplyLimit: 5, gigApplyLimit: 3 } }, res, (err) => { throw err; });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.package.jobApplyLimit, 5);
+  assert.equal(res.body.package.gigApplyLimit, 3);
 });

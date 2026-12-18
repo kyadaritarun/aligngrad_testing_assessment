@@ -103,9 +103,20 @@ export default function JobsPage({ profile, user, token, jobs = [], isPremium, i
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [proOpen, setProOpen] = useState(false);
+  const [limitNotice, setLimitNotice] = useState('');
   // Kept here, not in the detail panel: once sent, the job leaves the Can apply list
   // and the panel moves on, but the dialog must stay to show "Application sent".
   const [applyJob, setApplyJob] = useState(null);
+
+  const submitApplication = async (jobId, answers) => {
+    const res = await onApply(jobId, answers);
+    if (!res?.success && res?.code === 'JOB_APPLY_LIMIT') {
+      setApplyJob(null);
+      setLimitNotice(res.error || 'You have reached your free job application limit. Upgrade to Student Pro to apply to more.');
+      setProOpen(true);
+    }
+    return res;
+  };
   const detailRef = useRef(null);
   const [paging, setPaging] = useState({ key: '', extra: 0 }); // jobs shown beyond PAGE_SIZE for one tab + filter set
 
@@ -363,7 +374,7 @@ export default function JobsPage({ profile, user, token, jobs = [], isPremium, i
             </div>
             <div ref={detailRef} className="min-w-0 flex-[999_1_520px] scroll-mt-20">
               {selectedLocked ? (
-                <LockedDetail onUpgrade={() => setProOpen(true)} goToTab={goToTab} />
+                <LockedDetail onUpgrade={() => { setLimitNotice(''); setProOpen(true); }} goToTab={goToTab} />
               ) : (
                 selected && (
                   <JobDetail
@@ -383,15 +394,17 @@ export default function JobsPage({ profile, user, token, jobs = [], isPremium, i
         )}
       </div>
 
-      {applyJob && <ApplyDialog job={applyJob} profile={profile} bars={evaluateBars(applyJob, profile?.skills)} onApply={onApply} onClose={() => setApplyJob(null)} goToTab={goToTab} />}
+      {applyJob && <ApplyDialog job={applyJob} profile={profile} bars={evaluateBars(applyJob, profile?.skills)} onApply={submitApplication} onClose={() => setApplyJob(null)} goToTab={goToTab} />}
       {proOpen && (
         <StudentProDialog
           token={token}
           user={user}
           profile={profile}
           jobsCount={jobs.length}
-          onClose={() => setProOpen(false)}
+          notice={limitNotice}
+          onClose={() => { setLimitNotice(''); setProOpen(false); }}
           onUpgraded={() => {
+            setLimitNotice('');
             setProOpen(false);
             onPlanUpgraded?.();
             onNotify?.('Welcome to Student Pro. Every job is now open to you, with search and filters.', 'success');

@@ -387,6 +387,7 @@ const mockClient = {
         return { ...a, job };
       });
     },
+    count: async ({ where = {} } = {}) => mockDb.applications.filter(a => mockRowMatches(a, where)).length,
     update: async ({ where, data }) => {
       const idx = mockDb.applications.findIndex(a => a.id === where.id);
       if (idx !== -1) {
@@ -601,6 +602,7 @@ const mockClient = {
       return newApplicant;
     },
     findMany: async ({ where = {} } = {}) => mockDb.gigApplicants.filter(a => mockRowMatches(a, where)), // equality and { in }
+    count: async ({ where = {} } = {}) => mockDb.gigApplicants.filter(a => mockRowMatches(a, where)).length,
     deleteMany: async ({ where }) => {
       const initialCount = mockDb.gigApplicants.length;
       if (where) {

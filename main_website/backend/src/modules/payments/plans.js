@@ -1,14 +1,15 @@
 // Packages students and recruiters can buy (sheet case 18). They live in the Package table and
-// admins edit them in admin_ws; this module is the main backend's only reader. Cached for 30 s,
-// so an admin's change shows within half a minute. Amounts are in paise; null allowances mean
+// admins edit them in admin_ws; this module is the main backend's only reader. Cached for 5 s,
+// so an admin's change shows almost immediately. Amounts are in paise; null allowances mean
 // unlimited. RECRUITER_FREE is not for sale: it is what every recruiter gets without paying.
 // Admins add as many plans per role as they like; durationMonths says how long one lasts
 // (null = for life / no end).
 const { prisma } = require('../../infrastructure/database');
 const { cached } = require('../../shared/cache/ttlCache');
 
-const PACKAGES_TTL_MS = 30 * 1000;
+const PACKAGES_TTL_MS = 5 * 1000;
 const FREE_RECRUITER = 'RECRUITER_FREE';
+const FREE_STUDENT = 'STUDENT_FREE';
 
 const listPackages = () => cached('packages:all', PACKAGES_TTL_MS, () => prisma.package.findMany({ orderBy: { createdAt: 'asc' } }));
 
@@ -23,6 +24,8 @@ const grantsOf = (pkg) => ({
   jobCredits: pkg?.jobCredits ?? null,
   profileViews: pkg?.profileViews ?? null,
   profileDownloads: pkg?.profileDownloads ?? null,
+  jobApplyLimit: pkg?.jobApplyLimit ?? null,
+  gigApplyLimit: pkg?.gigApplyLimit ?? null,
   durationMonths: pkg?.durationMonths ?? null
 });
 
@@ -35,6 +38,8 @@ const toOffer = (pkg) => ({
   jobCredits: pkg.jobCredits ?? null,
   profileViews: pkg.profileViews ?? null,
   profileDownloads: pkg.profileDownloads ?? null,
+  jobApplyLimit: pkg.jobApplyLimit ?? null,
+  gigApplyLimit: pkg.gigApplyLimit ?? null,
   durationMonths: pkg.durationMonths ?? null
 });
 
@@ -90,6 +95,6 @@ function formatInr(paise) {
 }
 
 module.exports = {
-  FREE_RECRUITER, listPackages, getPackage, grantsOf, toOffer, offersForRole, offerForRole, formatInr,
+  FREE_RECRUITER, FREE_STUDENT, listPackages, getPackage, grantsOf, toOffer, offersForRole, offerForRole, formatInr,
   addMonths, premiumState, premiumAfterPurchase
 };

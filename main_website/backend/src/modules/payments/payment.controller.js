@@ -2,9 +2,10 @@ const crypto = require('crypto');
 const Razorpay = require('razorpay');
 const { prisma } = require('../../infrastructure/database');
 const env = require('../../config/env');
-const { getPackage, grantsOf, listPackages, offerForRole, offersForRole, addMonths, premiumState, premiumAfterPurchase } = require('./plans');
+const { getPackage, FREE_STUDENT, grantsOf, toOffer, listPackages, offerForRole, offersForRole, addMonths, premiumState, premiumAfterPurchase } = require('./plans');
 const { priceWithCoupon, MIN_AMOUNT } = require('./coupons');
 const { companyAllowance } = require('../recruiters/profileAllowance');
+const { studentAllowance } = require('../students/studentAllowance');
 const { recordWalletPlanDebit } = require('../referrals/referral.service');
 
 const PAYMENTS_NOT_CONFIGURED = 'Payments are not configured on the server. Please contact support.';
@@ -100,6 +101,15 @@ async function currentPlans(userId, now = new Date()) {
 async function recruiterAllowance(userId) {
   const company = await prisma.company.findUnique({ where: { userId } });
   return company ? companyAllowance(prisma, company) : null;
+}
+
+async function studentPlanAllowance(userId) {
+  const profile = await prisma.profile.findUnique({ where: { userId }, select: { id: true } });
+  const [allowance, freePkg] = await Promise.all([
+    studentAllowance(prisma, userId, profile?.id || null),
+    getPackage(FREE_STUDENT)
+  ]);
+  return { allowance, freePlan: freePkg ? toOffer(freePkg) : null };
 }
 
 /**
@@ -411,6 +421,7 @@ exports.getPlanStatus = async (req, res) => {
     // A timed Student Pro plan counts only until its end date.
     const state = premiumState(user);
     const walletBalance = user.role === 'STUDENT' ? Math.max(0, user.walletBalance ?? 0) : 0;
+    const studentMeta = user.role === 'STUDENT' ? await studentPlanAllowance(user.id) : null;
     return res.json({
       plan: state.premium ? 'PREMIUM' : 'FREE',
       planPurchasedAt: user.planPurchasedAt,
@@ -423,6 +434,8 @@ exports.getPlanStatus = async (req, res) => {
       currentPlans: user.role === 'RECRUITER' ? await currentPlans(user.id) : null,
       offer: await offerForRole(user.role),
       offers: await offersForRole(user.role),
+      freePlan: studentMeta?.freePlan || null,
+      studentAllowance: studentMeta?.allowance || null,
       quotaInfo: user.role === 'RECRUITER' ? await buildQuotaInfo(user.id) : null,
       // Profile views and downloads used and allowed (sheet case 16); limit null = unlimited.
       profileAllowance: user.role === 'RECRUITER' ? await recruiterAllowance(user.id) : null

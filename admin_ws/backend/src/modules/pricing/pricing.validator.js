@@ -20,7 +20,9 @@ const createPackageSchema = {
     durationMonths,
     jobCredits: allowance,
     profileViews: allowance,
-    profileDownloads: allowance
+    profileDownloads: allowance,
+    jobApplyLimit: allowance,
+    gigApplyLimit: allowance
   }).strict()
 };
 
@@ -33,7 +35,9 @@ const updatePackageSchema = {
     durationMonths,
     jobCredits: allowance,
     profileViews: allowance,
-    profileDownloads: allowance
+    profileDownloads: allowance,
+    jobApplyLimit: allowance,
+    gigApplyLimit: allowance
   }).strict()
 };
 

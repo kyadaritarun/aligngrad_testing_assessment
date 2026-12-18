@@ -431,7 +431,13 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        return { success: false, error: d.error || 'Your application couldn’t be sent. Try again.' };
+        return {
+          success: false,
+          error: d.error || 'Your application couldn’t be sent. Try again.',
+          code: d.code,
+          limit: d.limit,
+          used: d.used
+        };
       }
       await Promise.all([fetchProfileAndJobs({ silent: true }), fetchStudentApplications()]);
       return { success: true };

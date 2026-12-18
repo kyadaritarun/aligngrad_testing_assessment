@@ -55,13 +55,13 @@ export default function PricingPage() {
           <Panel>
             <PanelHeader
               title="Plans"
-              subtitle="A candidate plan gives Student Pro for its length; a recruiter plan adds job credits, and its profile views and downloads count while it lasts. Leave the length empty for no end, an allowance empty for unlimited. Set the free plan to 0 to make recruiters pay before opening profiles or resumes; their own applicants never count."
+              subtitle="Student plans give Student Pro (and optional job/gig apply caps); recruiter plans add job credits, views, and downloads. Edit the Free plan rows (STUDENT_FREE / RECRUITER_FREE) for ₹0 limits — paid plans must be at least ₹1 for Razorpay."
             />
             <PanelBody>
               <NewPlanForm onCreated={(created) => setPackages((list) => [...list, created])} />
             </PanelBody>
             <div className="overflow-x-auto border-t border-line">
-              <table className="w-full min-w-[1040px] text-left text-sm">
+              <table className="w-full min-w-[1220px] text-left text-sm">
                 <thead className="text-xs uppercase tracking-wide text-muted">
                   <tr>
                     <th className={cell}>Plan</th>
@@ -71,6 +71,8 @@ export default function PricingPage() {
                     <th className={cell}>Job + gig credits</th>
                     <th className={cell}>Profile views</th>
                     <th className={cell}>Downloads (Excel + resumes)</th>
+                    <th className={cell}>Job apply limit</th>
+                    <th className={cell}>Gig apply limit</th>
                     <th className={cell}>On sale</th>
                     <th className={cell} />
                   </tr>
@@ -94,7 +96,7 @@ export default function PricingPage() {
   );
 }
 
-const EMPTY_PLAN = { role: 'STUDENT', label: '', amount: '', durationMonths: '', jobCredits: '', profileViews: '', profileDownloads: '' };
+const EMPTY_PLAN = { role: 'STUDENT', label: '', amount: '', durationMonths: '', jobCredits: '', profileViews: '', profileDownloads: '', jobApplyLimit: '', gigApplyLimit: '' };
 
 /** "Add a plan": for candidates (Student Pro for N months or for life) or recruiters (credits and allowances). */
 function NewPlanForm({ onCreated }) {
@@ -107,12 +109,18 @@ function NewPlanForm({ onCreated }) {
   const create = async (event) => {
     event.preventDefault();
     const amount = toPaise(form.amount);
-    if (amount === null || amount < 100) return setMessage({ tone: 'bad', text: 'Enter the price in rupees, at least ₹1.' });
+    if (amount === null || amount < 100) return setMessage({ tone: 'bad', text: 'Enter the price in rupees, at least ₹1 (use the Free plan row for ₹0).' });
     const months = parseMonths(form.durationMonths);
     if (months.error) return setMessage({ tone: 'bad', text: months.error });
     const plan = { role: form.role, label: form.label.trim(), amount, durationMonths: months.value };
     if (recruiter) {
       for (const key of ['jobCredits', 'profileViews', 'profileDownloads']) {
+        const parsed = parseAllowance(form[key]);
+        if (parsed.error) return setMessage({ tone: 'bad', text: parsed.error });
+        plan[key] = parsed.value;
+      }
+    } else {
+      for (const key of ['jobApplyLimit', 'gigApplyLimit']) {
         const parsed = parseAllowance(form[key]);
         if (parsed.error) return setMessage({ tone: 'bad', text: parsed.error });
         plan[key] = parsed.value;
@@ -148,7 +156,7 @@ function NewPlanForm({ onCreated }) {
       <Field label="Length (months)" hint={recruiter ? 'Empty = no end date' : 'Empty = for life'}>
         <input inputMode="numeric" className={inputClass} value={form.durationMonths} onChange={set('durationMonths')} />
       </Field>
-      {recruiter && (
+      {recruiter ? (
         <>
           <Field label="Job + gig credits" hint="Empty = none">
             <input inputMode="numeric" className={inputClass} value={form.jobCredits} onChange={set('jobCredits')} />
@@ -158,6 +166,15 @@ function NewPlanForm({ onCreated }) {
           </Field>
           <Field label="Downloads (Excel + resumes)" hint="Empty = unlimited">
             <input inputMode="numeric" className={inputClass} value={form.profileDownloads} onChange={set('profileDownloads')} />
+          </Field>
+        </>
+      ) : (
+        <>
+          <Field label="Job apply limit" hint="Empty = unlimited">
+            <input inputMode="numeric" className={inputClass} value={form.jobApplyLimit} onChange={set('jobApplyLimit')} />
+          </Field>
+          <Field label="Gig apply limit" hint="Empty = unlimited">
+            <input inputMode="numeric" className={inputClass} value={form.gigApplyLimit} onChange={set('gigApplyLimit')} />
           </Field>
         </>
       )}
@@ -178,6 +195,8 @@ function PackageRow({ pkg, onSaved, onDeleted }) {
     jobCredits: pkg.jobCredits ?? '',
     profileViews: pkg.profileViews ?? '',
     profileDownloads: pkg.profileDownloads ?? '',
+    jobApplyLimit: pkg.jobApplyLimit ?? '',
+    gigApplyLimit: pkg.gigApplyLimit ?? '',
     active: pkg.active
   }));
   const [busy, setBusy] = useState(false);
@@ -190,6 +209,7 @@ function PackageRow({ pkg, onSaved, onDeleted }) {
     if (pkg.purchasable) {
       const amount = toPaise(form.amount);
       if (amount === null) return setMessage({ tone: 'bad', text: 'Enter the price in rupees, like 2500.' });
+      if (amount < 100) return setMessage({ tone: 'bad', text: 'Paid plans must be at least ₹1. Use the Free plan row for ₹0 limits.' });
       changes.amount = amount;
       const months = parseMonths(form.durationMonths);
       if (months.error) return setMessage({ tone: 'bad', text: months.error });
@@ -200,6 +220,12 @@ function PackageRow({ pkg, onSaved, onDeleted }) {
     }
     if (recruiter) {
       for (const key of ['profileViews', 'profileDownloads']) {
+        const parsed = parseAllowance(form[key]);
+        if (parsed.error) return setMessage({ tone: 'bad', text: parsed.error });
+        changes[key] = parsed.value;
+      }
+    } else {
+      for (const key of ['jobApplyLimit', 'gigApplyLimit']) {
         const parsed = parseAllowance(form[key]);
         if (parsed.error) return setMessage({ tone: 'bad', text: parsed.error });
         changes[key] = parsed.value;
@@ -236,7 +262,11 @@ function PackageRow({ pkg, onSaved, onDeleted }) {
     <tr className="border-t border-line">
       <td className={cell}>
         <input aria-label={`Name of ${pkg.code}`} className={input} value={form.label} onChange={set('label')} maxLength={60} />
-        <span className="mt-1 block text-xs text-muted">{pkg.code}{pkg.role === 'STUDENT' ? ` · Student Pro, ${lengthText(form.durationMonths === '' ? null : Number(form.durationMonths), pkg.role).toLowerCase()}` : ''}</span>
+        <span className="mt-1 block text-xs text-muted">
+          {pkg.code}
+          {!recruiter && pkg.purchasable ? ` · Student Pro, ${lengthText(form.durationMonths === '' ? null : Number(form.durationMonths), pkg.role).toLowerCase()}` : ''}
+          {!recruiter && !pkg.purchasable ? ' · Default free tier' : ''}
+        </span>
       </td>
       <td className={`${cell} pt-4`}>{ROLE_LABEL[pkg.role] || pkg.role}</td>
       <td className={cell}>
@@ -257,6 +287,12 @@ function PackageRow({ pkg, onSaved, onDeleted }) {
       </td>
       <td className={cell}>
         {recruiter ? <input aria-label={`Profile downloads in ${pkg.label}`} inputMode="numeric" className={`${input} w-24`} value={form.profileDownloads} onChange={set('profileDownloads')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
+      </td>
+      <td className={cell}>
+        {!recruiter ? <input aria-label={`Job apply limit in ${pkg.label}`} inputMode="numeric" className={`${input} w-24`} value={form.jobApplyLimit} onChange={set('jobApplyLimit')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
+      </td>
+      <td className={cell}>
+        {!recruiter ? <input aria-label={`Gig apply limit in ${pkg.label}`} inputMode="numeric" className={`${input} w-24`} value={form.gigApplyLimit} onChange={set('gigApplyLimit')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
       </td>
       <td className={`${cell} pt-4`}>
         {pkg.purchasable ? <input type="checkbox" aria-label={`${pkg.label} is on sale`} checked={form.active} onChange={set('active')} className="size-4 accent-[var(--color-accent)]" /> : <span className="text-muted">—</span>}

@@ -9,25 +9,36 @@ import { FREE_PLAN_GIG_LIMIT, FREE_PLAN_JOB_LIMIT } from '../../../../utils/jobA
 import { MUTED } from '../profileTheme';
 import { ErrorBanner, Spinner } from '../ui';
 
-function studentPlanFeatures(offer, jobsCount) {
+function applyLimitLine(limit, nounSingular, nounPlural) {
+  if (limit === null || limit === undefined) return `Unlimited ${nounPlural}`;
+  if (limit === 0) return `No ${nounPlural} included`;
+  return `Up to ${limit} ${limit === 1 ? nounSingular : nounPlural}`;
+}
+
+function studentPlanFeatures(offer) {
   const durationLine = offer.durationMonths
     ? `Active for ${planLengthText(offer.durationMonths, 'STUDENT')}`
     : 'Lifetime Pro access (no expiry)';
   return [
-    jobsCount > 0
-      ? `All ${jobsCount} jobs open now & every gig`
-      : 'All jobs, gigs & new openings',
-    'Apply to any role meeting bars',
+    'Full access to all open jobs & gigs',
+    applyLimitLine(offer.jobApplyLimit, 'job application', 'job applications'),
+    applyLimitLine(offer.gigApplyLimit, 'gig pitch', 'gig pitches'),
     'Verified badges shown to recruiters',
     durationLine
   ];
 }
 
-function FreePlanCard({ isPro }) {
+function FreePlanCard({ isPro, freePlan, studentAllowance }) {
+  const jobUsed = studentAllowance?.jobApply?.used ?? 0;
+  const gigUsed = studentAllowance?.gigApply?.used ?? 0;
+  const jobLimit = freePlan?.jobApplyLimit ?? null;
+  const gigLimit = freePlan?.gigApplyLimit ?? null;
+
   const freeFeatures = [
     'Skill tests & verified scores',
     `Top ${FREE_PLAN_JOB_LIMIT} matched jobs & top ${FREE_PLAN_GIG_LIMIT} gigs`,
-    'Apply, pitch & track interviews'
+    jobLimit !== null ? `${applyLimitLine(jobLimit, 'job application', 'job applications')} (${jobUsed}/${jobLimit} used)` : 'Apply, pitch & track interviews',
+    ...(gigLimit !== null ? [`${applyLimitLine(gigLimit, 'gig pitch', 'gig pitches')} (${gigUsed}/${gigLimit} used)`] : [])
   ];
 
   return (
@@ -35,7 +46,7 @@ function FreePlanCard({ isPro }) {
       <div className="flex flex-col gap-3.5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-col gap-1">
-            <span className="text-[15.5px] font-bold text-[#023836]">Free</span>
+            <span className="text-[15.5px] font-bold text-[#023836]">{freePlan?.label || 'Free'}</span>
             <span className="inline-flex w-fit items-center rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#4B5563] border border-[#E4E6EA]">
               Always free
             </span>
@@ -71,7 +82,7 @@ function FreePlanCard({ isPro }) {
  * showing the Free plan alongside every active Student Pro tier.
  * Clicking "Buy" opens PaymentModal (with coupon code box & Razorpay checkout).
  */
-export default function StudentProDialog({ token, user, profile, jobsCount, onUpgraded, onClose }) {
+export default function StudentProDialog({ token, user, profile, notice = '', onUpgraded, onClose }) {
   const titleId = useId();
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -179,6 +190,11 @@ export default function StudentProDialog({ token, user, profile, jobsCount, onUp
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
+              {notice && (
+                <div role="alert" className="mb-4 rounded-[12px] border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950">
+                  {notice}
+                </div>
+              )}
               <ErrorBanner message={error} />
 
               {loading ? (
@@ -196,11 +212,11 @@ export default function StudentProDialog({ token, user, profile, jobsCount, onUp
                 </div>
               ) : (
                 <div className={`grid gap-4 ${gridCols}`}>
-                  <FreePlanCard isPro={isPro} />
+                  <FreePlanCard isPro={isPro} freePlan={status?.freePlan} studentAllowance={status?.studentAllowance} />
 
                   {offers.map((offer, index) => {
                     const isFeatured = index === featuredIndex && offers.length > 1;
-                    const features = studentPlanFeatures(offer, jobsCount);
+                    const features = studentPlanFeatures(offer);
                     const lengthBadge = offer.durationMonths ? planLengthText(offer.durationMonths, 'STUDENT') : 'Lifetime';
 
                     return (

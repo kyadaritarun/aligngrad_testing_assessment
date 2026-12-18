@@ -21,6 +21,7 @@ const assessmentRepo = require('../../services/questionBank/repositories/assessm
 const { selectQuestions } = require('../../services/questionBank/selection');
 const { scoreAnswers, passMark, countUnanswered } = require('../../services/questionBank/scoring');
 const { premiumState } = require('../payments/plans');
+const { checkJobApplyAllowance } = require('./studentAllowance');
 const { listPartnerInstitutions } = require('./institutions.service');
 
 // A candidate must fill every General-tab field before applying to jobs or taking skill
@@ -503,6 +504,18 @@ exports.applyJob = async (req, res) => {
     });
     if (existingApps.length > 0) {
       return res.status(400).json({ error: 'You have already applied to this job.' });
+    }
+
+    const allowance = await checkJobApplyAllowance(prisma, req.user.id, profile.id);
+    if (!allowance.ok) {
+      return res.status(403).json({
+        error: allowance.limit === 0
+          ? 'Applying to jobs requires Student Pro.'
+          : `You’ve used all ${allowance.limit} job application${allowance.limit === 1 ? '' : 's'} on your current plan. Upgrade to Student Pro to apply to more.`,
+        code: allowance.code,
+        limit: allowance.limit,
+        used: allowance.used
+      });
     }
 
     const roundStatuses = (job.selectionProcess && job.selectionProcess.length > 0)

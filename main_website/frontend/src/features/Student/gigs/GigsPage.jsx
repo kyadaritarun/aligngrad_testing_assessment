@@ -75,6 +75,7 @@ export default function GigsPage({ profile, user, token, isPremium, jobsCount, f
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [proOpen, setProOpen] = useState(false);
+  const [limitNotice, setLimitNotice] = useState('');
   const [pitched, setPitched] = useState(null); // the gig just pitched for ("Pitch sent")
   const [gone, setGone] = useState(false); // a linked gig that isn't open any more
   const detailRef = useRef(null);
@@ -159,7 +160,13 @@ export default function GigsPage({ profile, user, token, isPremium, jobsCount, f
     try {
       const res = await apiFetch(`/gigs/${gig.id}/apply`, { token, method: 'POST', json: body });
       const reply = await res.json().catch(() => ({}));
-      if (!res.ok) return { ok: false, error: res.status >= 500 ? 'Your pitch couldn’t be sent. Try again.' : reply.error || SERVER_MESSAGE };
+      if (!res.ok) {
+        if (reply.code === 'GIG_APPLY_LIMIT') {
+          setLimitNotice(reply.error || 'You have reached your free gig pitch limit. Upgrade to Student Pro to pitch on more.');
+          setProOpen(true);
+        }
+        return { ok: false, error: res.status >= 500 ? 'Your pitch couldn’t be sent. Try again.' : reply.error || SERVER_MESSAGE };
+      }
       setSelectedId(gig.id);
       setPitched(gig);
       await Promise.all([loadGigs(), loadMine()]);
@@ -265,7 +272,7 @@ export default function GigsPage({ profile, user, token, isPremium, jobsCount, f
           {showPitched ? (
             <PitchSent gig={pitched} onShowMine={() => showMine(pitched.id)} onBack={() => setPitched(null)} />
           ) : selectedLocked ? (
-            <LockedGig onUpgrade={() => setProOpen(true)} goToTab={goToTab} />
+            <LockedGig onUpgrade={() => { setLimitNotice(''); setProOpen(true); }} goToTab={goToTab} />
           ) : (
             selected && (
               <GigDetail
@@ -473,8 +480,10 @@ export default function GigsPage({ profile, user, token, isPremium, jobsCount, f
           user={user}
           profile={profile}
           jobsCount={jobsCount}
-          onClose={() => setProOpen(false)}
+          notice={limitNotice}
+          onClose={() => { setLimitNotice(''); setProOpen(false); }}
           onUpgraded={() => {
+            setLimitNotice('');
             setProOpen(false);
             onPlanUpgraded?.();
             onNotify?.('Welcome to Student Pro. Every gig is now open to you, with search and filters.', 'success');

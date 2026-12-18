@@ -6,6 +6,7 @@ const { getQuizSkills } = require('../skills/quizSkills');
 const { identityIds } = require('./gigIdentity');
 const { notifyGigChat } = require('./gigRealtime');
 const { offerForRole } = require('../payments/plans');
+const { checkGigPitchAllowance } = require('../students/studentAllowance');
 
 // Skills that have an active test (cached for a minute; gig pages are polled while open).
 const quizSkills = () => getQuizSkills();
@@ -504,6 +505,18 @@ exports.applyToGig = async (req, res) => {
 
     if (!candidateProfile.introVideoUrl || !candidateProfile.introVideoUrl.trim()) {
       return res.status(400).json({ error: 'Please upload an introduction video in your profile before applying to gigs.' });
+    }
+
+    const allowance = await checkGigPitchAllowance(prisma, candidateId, candidateProfile.id);
+    if (!allowance.ok) {
+      return res.status(403).json({
+        error: allowance.limit === 0
+          ? 'Pitching on gigs requires Student Pro.'
+          : `You’ve used all ${allowance.limit} gig pitch${allowance.limit === 1 ? '' : 'es'} on your current plan. Upgrade to Student Pro to pitch on more.`,
+        code: allowance.code,
+        limit: allowance.limit,
+        used: allowance.used
+      });
     }
 
     // Per-skill minimum ratings (the same rule GET /gigs uses for missingRequirements).

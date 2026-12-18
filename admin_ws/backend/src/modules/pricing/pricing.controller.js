@@ -8,10 +8,10 @@ const database = require('../../config/database');
 // A plan nobody has bought can be deleted (deletePackage).
 const crypto = require('crypto');
 
-const PACKAGE_COLUMNS = '"id", "code", "role", "label", "amount", "currency", "purchasable", "active", "premium", "durationMonths", "jobCredits", "profileViews", "profileDownloads", "createdAt", "updatedAt"';
-const PACKAGE_FIELDS = ['label', 'amount', 'active', 'durationMonths', 'jobCredits', 'profileViews', 'profileDownloads'];
-// What only recruiters' plans carry; a candidate plan buys Student Pro and nothing else.
+const PACKAGE_COLUMNS = '"id", "code", "role", "label", "amount", "currency", "purchasable", "active", "premium", "durationMonths", "jobCredits", "profileViews", "profileDownloads", "jobApplyLimit", "gigApplyLimit", "createdAt", "updatedAt"';
+const PACKAGE_FIELDS = ['label', 'amount', 'active', 'durationMonths', 'jobCredits', 'profileViews', 'profileDownloads', 'jobApplyLimit', 'gigApplyLimit'];
 const RECRUITER_ONLY = ['jobCredits', 'profileViews', 'profileDownloads'];
+const STUDENT_ONLY = ['jobApplyLimit', 'gigApplyLimit'];
 
 /** A new plan's code: STUDENT_3F9A1C or RECRUITER_7B20E4 (orders store it as planType). */
 const newPackageCode = (role) => `${role}_${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -30,18 +30,23 @@ exports.createPackage = async (req, res, next) => {
     const body = req.body;
     const recruiter = body.role === 'RECRUITER';
     if (!recruiter && RECRUITER_ONLY.some((key) => body[key] !== undefined && body[key] !== null)) {
-      return res.status(400).json({ success: false, error: 'Candidate plans give Student Pro only: job credits, views and downloads are for recruiter plans.' });
+      return res.status(400).json({ success: false, error: 'Job credits, views and downloads are for recruiter plans only.' });
+    }
+    if (recruiter && STUDENT_ONLY.some((key) => body[key] !== undefined && body[key] !== null)) {
+      return res.status(400).json({ success: false, error: 'Job apply limit and gig apply limit are for student plans only.' });
     }
     const { rows } = await database.getDB().query(
-      `INSERT INTO "Package" ("code", "role", "label", "amount", "purchasable", "active", "premium", "durationMonths", "jobCredits", "profileViews", "profileDownloads")
-       VALUES ($1, $2, $3, $4, true, true, $5, $6, $7, $8, $9) RETURNING ${PACKAGE_COLUMNS}`,
+      `INSERT INTO "Package" ("code", "role", "label", "amount", "purchasable", "active", "premium", "durationMonths", "jobCredits", "profileViews", "profileDownloads", "jobApplyLimit", "gigApplyLimit")
+       VALUES ($1, $2, $3, $4, true, true, $5, $6, $7, $8, $9, $10, $11) RETURNING ${PACKAGE_COLUMNS}`,
       [
         newPackageCode(body.role), body.role, body.label, body.amount,
         !recruiter, // candidates' plans give Student Pro
         body.durationMonths ?? null,
         recruiter ? body.jobCredits ?? null : null,
         recruiter ? body.profileViews ?? null : null,
-        recruiter ? body.profileDownloads ?? null : null
+        recruiter ? body.profileDownloads ?? null : null,
+        !recruiter ? body.jobApplyLimit ?? null : null,
+        !recruiter ? body.gigApplyLimit ?? null : null
       ]
     );
     res.status(201).json({ success: true, package: rows[0] });
@@ -58,7 +63,12 @@ exports.updatePackage = async (req, res, next) => {
     if (!pkg) return res.status(404).json({ success: false, error: 'Package not found' });
     const body = req.body;
     if (body.amount !== undefined) {
-      if (pkg.purchasable && body.amount < 100) return res.status(400).json({ success: false, error: 'A package for sale costs at least ₹1.' });
+      if (pkg.purchasable && body.amount < 100) {
+        return res.status(400).json({
+          success: false,
+          error: 'Paid plans must cost at least ₹1 for Razorpay checkout. Use the Free plan row for ₹0 limits.'
+        });
+      }
       if (!pkg.purchasable && body.amount !== 0) return res.status(400).json({ success: false, error: 'The free plan has no price.' });
     }
     if (!pkg.purchasable && body.jobCredits !== undefined) {
@@ -68,7 +78,10 @@ exports.updatePackage = async (req, res, next) => {
       return res.status(400).json({ success: false, error: 'The free plan has no end date.' });
     }
     if (pkg.role === 'STUDENT' && RECRUITER_ONLY.some((key) => body[key] !== undefined && body[key] !== null)) {
-      return res.status(400).json({ success: false, error: 'Candidate plans give Student Pro only: job credits, views and downloads are for recruiter plans.' });
+      return res.status(400).json({ success: false, error: 'Job credits, views and downloads are for recruiter plans only.' });
+    }
+    if (pkg.role === 'RECRUITER' && STUDENT_ONLY.some((key) => body[key] !== undefined && body[key] !== null)) {
+      return res.status(400).json({ success: false, error: 'Job apply limit and gig apply limit are for student plans only.' });
     }
     const fields = PACKAGE_FIELDS.filter((key) => body[key] !== undefined);
     if (fields.length === 0) return res.json({ success: true, package: pkg });

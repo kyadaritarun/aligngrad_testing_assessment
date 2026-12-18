@@ -311,6 +311,8 @@ model Package {
   jobCredits       Int? // job posts (and as many gig posts) a purchase adds
   profileViews     Int? // full profiles of non-applicants a company may open (case 16)
   profileDownloads Int? // candidates a company may export (case 16)
+  jobApplyLimit    Int? // max job applications included for a student plan (null = unlimited)
+  gigApplyLimit    Int? // max gig pitches included for a student plan (null = unlimited)
   createdAt        DateTime @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 }
