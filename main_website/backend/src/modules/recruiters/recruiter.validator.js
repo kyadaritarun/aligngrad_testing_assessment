@@ -102,6 +102,11 @@ const deleteJobSchema = {
 // Reasons a company can give for rejecting a candidate (frontend ManageApplicationModal REJECT_REASONS).
 const REJECT_REASONS = ['NO_SHOW', 'SKILLS', 'EXPERIENCE', 'SALARY', 'LOCATION', 'COMMUNICATION', 'OTHER'];
 const rejects = (body) => body.status === 'REJECTED' || (body.roundStatuses || []).some((round) => round.status === 'REJECTED');
+const missingRoundFeedback = (body) => {
+  const rounds = body.roundStatuses || [];
+  if (rounds.length === 0) return false;
+  return rounds.some((round, index) => (index === 0 || round.status !== 'PENDING') && !String(round.feedback || '').trim());
+};
 
 const updateApplicationRoundsSchema = {
   params: z.object({
@@ -123,6 +128,7 @@ const updateApplicationRoundsSchema = {
     rejectNote: z.string().trim().max(500, 'The note can be at most 500 characters').optional().nullable()
   })
     .refine((body) => body.status || body.roundStatuses.length > 0, { error: 'Choose a status or update at least one round' })
+    .refine((body) => !missingRoundFeedback(body), { error: 'Feedback or instructions for the candidate are required.', path: ['roundStatuses'] })
     .refine((body) => !rejects(body) || body.rejectReason, { error: 'Choose why you’re rejecting this candidate', path: ['rejectReason'] })
     .refine((body) => !rejects(body) || body.rejectReason !== 'OTHER' || body.rejectNote, { error: 'Write a short note when the reason is “Other”', path: ['rejectNote'] })
 };

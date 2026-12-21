@@ -98,18 +98,34 @@ export default function ManageApplicationModal({ row, token, onClose, onSaved })
   const [rejectNote, setRejectNote] = useState(app.rejectNote || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [missingFeedbackIndices, setMissingFeedbackIndices] = useState([]);
 
   const statusOptions = PIPELINE.some(([value]) => value === initialStatus) || !OTHER_STATUSES[initialStatus] ? PIPELINE : [...PIPELINE, [initialStatus, OTHER_STATUSES[initialStatus]]];
   const statusIsValid = statusOptions.some(([value]) => value === status);
   const answers = Array.isArray(app.answers) ? app.answers : [];
   const name = student?.name || 'this candidate';
   const rejecting = status === 'REJECTED' || rounds.some((round) => round.status === 'REJECTED');
+  const isFeedbackRequired = (round, index) => index === 0 || round.status !== 'PENDING';
 
-  const updateRound = (index, patch) => setRounds((list) => list.map((round, i) => (i === index ? { ...round, ...patch } : round)));
+  const updateRound = (index, patch) => {
+    setRounds((list) => list.map((round, i) => (i === index ? { ...round, ...patch } : round)));
+    if (patch.feedback !== undefined && patch.feedback.trim()) {
+      setMissingFeedbackIndices((prev) => prev.filter((i) => i !== index));
+    }
+  };
 
   const save = async () => {
     if (!statusIsValid && rounds.length === 0) {
       setError('Choose a pipeline status.');
+      return;
+    }
+    const missing = rounds
+      .map((round, index) => (isFeedbackRequired(round, index) && !round.feedback.trim() ? index : -1))
+      .filter((index) => index !== -1);
+    if (missing.length > 0) {
+      setMissingFeedbackIndices(missing);
+      const first = rounds[missing[0]];
+      setError(`Enter feedback or instructions for Round ${first.roundNumber} (${first.name}).`);
       return;
     }
     if (rejecting && !rejectReason) {
@@ -120,6 +136,7 @@ export default function ManageApplicationModal({ row, token, onClose, onSaved })
       setError('Write a short note when the reason is “Other”.');
       return;
     }
+    setMissingFeedbackIndices([]);
     setSaving(true);
     setError('');
     try {
@@ -222,13 +239,22 @@ export default function ManageApplicationModal({ row, token, onClose, onSaved })
                 />
               </div>
               <label className="flex flex-col gap-1.5">
-                <span className={`text-[13px] ${MUTED}`}>Feedback or instructions for the candidate · optional</span>
+                <span className={`text-[13px] ${MUTED}`}>
+                  Feedback or instructions for the candidate ·{' '}
+                  {isFeedbackRequired(round, index) ? <span className="font-semibold text-[#B42318]">required *</span> : 'optional'}
+                </span>
                 <textarea
                   value={round.feedback}
+                  required={isFeedbackRequired(round, index)}
                   maxLength={FEEDBACK_MAX}
                   onChange={(event) => updateRound(index, { feedback: event.target.value })}
                   rows={2}
-                  className="w-full resize-y rounded-[8px] border border-[#D5D9E0] bg-white px-3 py-2 text-sm text-[#023836] placeholder:text-[#6B7280] focus:border-[#0F7A55] focus:outline-none focus:ring-2 focus:ring-[#0F7A55]/20"
+                  placeholder="Share interview timing, instructions, or round feedback for the candidate..."
+                  className={`w-full resize-y rounded-[8px] border bg-white px-3 py-2 text-sm text-[#023836] placeholder:text-[#6B7280] focus:outline-none focus:ring-2 ${
+                    missingFeedbackIndices.includes(index)
+                      ? 'border-[#C8281C] focus:border-[#C8281C] focus:ring-[#C8281C]/20'
+                      : 'border-[#D5D9E0] focus:border-[#0F7A55] focus:ring-[#0F7A55]/20'
+                  }`}
                 />
               </label>
             </div>

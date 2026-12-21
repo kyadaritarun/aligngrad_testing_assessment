@@ -97,11 +97,13 @@ test('an application without stored rounds can still be moved with a status alon
   assert.deepStrictEqual(res.body.roundStatuses, []);
 });
 
-test('the validator needs a status or at least one round', () => {
+test('the validator needs a status or at least one round, and requires round feedback', () => {
   const result = updateApplicationRoundsSchema.body.safeParse({ roundStatuses: [] });
   assert.strictEqual(result.success, false);
   assert.match(result.error.issues[0].message, /Choose a status or update at least one round/);
-  assert.strictEqual(updateApplicationRoundsSchema.body.safeParse({ roundStatuses: ROUNDS }).success, true);
+  assert.strictEqual(updateApplicationRoundsSchema.body.safeParse({ roundStatuses: ROUNDS }).success, false, 'empty round 1 feedback must fail');
+  const withFeedback = ROUNDS.map((round, i) => (i === 0 ? { ...round, feedback: 'Shortlisted for screening' } : round));
+  assert.strictEqual(updateApplicationRoundsSchema.body.safeParse({ roundStatuses: withFeedback }).success, true);
   assert.strictEqual(updateApplicationRoundsSchema.body.safeParse({ status: 'HIRED' }).success, true);
 });
 
