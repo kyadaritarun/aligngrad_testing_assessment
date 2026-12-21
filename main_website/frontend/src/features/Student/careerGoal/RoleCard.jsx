@@ -8,7 +8,7 @@ const pad = (n) => String(n).padStart(2, '0');
  * Shows the role title, 2-line summary, inline skill chips (marking skills with tests),
  * a 2-point preview of a day in the role, and a "View details" trigger for the full brief.
  */
-export default function RoleCard({ role, index, total, picked, disabled, maxGoals, onToggle, onInspect }) {
+export default function RoleCard({ role, index, total, picked, limitReached = false, saving = false, onToggle, onInspect }) {
   const duties = role.dayInRole || [];
   const skills = role.skills || [];
   const previewDuties = duties.slice(0, 2);
@@ -17,45 +17,26 @@ export default function RoleCard({ role, index, total, picked, disabled, maxGoal
 
   return (
     <li
-      onClick={() => !disabled && onToggle(role.id)}
-      className={`group relative flex cursor-pointer flex-col rounded-[16px] border bg-white p-4 transition-[border-color,box-shadow,transform] ${
+      className={`group relative flex flex-col rounded-[16px] border bg-white p-4 transition-[border-color,box-shadow] ${
         picked
           ? 'border-[#0167F6] ring-2 ring-[#0167F6]/15 shadow-[0_12px_28px_-18px_rgba(1,103,246,0.55)]'
           : 'border-[#DCE3F3] shadow-[0_1px_2px_rgba(14,27,61,0.04),0_8px_20px_-18px_rgba(14,27,61,0.22)] hover:border-[#6378F9]'
-      } ${disabled ? 'cursor-not-allowed opacity-60 hover:border-[#DCE3F3]' : ''}`}
+      }`}
     >
-      {/* Top row: index + title + checkbox */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#475373]">
-            <span className="tabular-nums text-[#0167F6]">{pad(index + 1)}/{pad(total)}</span>
-            {testCount > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{testCount} testable</span>
-              </>
-            )}
-          </div>
-          <h2 className={`m-0 text-[17px] leading-snug ${HEADING_FONT} font-bold ${INK}`}>
-            <label htmlFor={`goal-${role.id}`} className="cursor-[inherit]" onClick={(e) => e.stopPropagation()}>
-              {role.title}
-            </label>
-          </h2>
+      {/* Top row: index + title */}
+      <div className="min-w-0">
+        <div className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#475373]">
+          <span className="tabular-nums text-[#0167F6]">{pad(index + 1)}/{pad(total)}</span>
+          {testCount > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{testCount} testable</span>
+            </>
+          )}
         </div>
-
-        <span className="relative mt-0.5 grid size-5 shrink-0 place-items-center">
-          <input
-            id={`goal-${role.id}`}
-            type="checkbox"
-            checked={picked}
-            disabled={disabled}
-            onChange={() => onToggle(role.id)}
-            onClick={(e) => e.stopPropagation()}
-            aria-label={`Select ${role.title}`}
-            className="peer absolute inset-0 m-0 cursor-[inherit] appearance-none rounded-[6px] border-2 border-[#B8C4E0] bg-white transition-colors checked:border-[#0167F6] checked:bg-[#0167F6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6]"
-          />
-          <Check className="pointer-events-none relative size-3.5 text-white opacity-0 peer-checked:opacity-100" strokeWidth={3} aria-hidden="true" />
-        </span>
+        <h2 className={`m-0 text-[17px] leading-snug ${HEADING_FONT} font-bold ${INK}`}>
+          {role.title}
+        </h2>
       </div>
 
       {/* 2-line summary */}
@@ -112,9 +93,29 @@ export default function RoleCard({ role, index, total, picked, disabled, maxGoal
           <ArrowUpRight className="size-3.5" aria-hidden="true" />
         </button>
 
-        <span className={`font-semibold ${picked ? 'text-[#0167F6]' : MUTED}`}>
-          {picked ? 'Picked' : disabled ? `${maxGoals} picked` : 'Pick'}
-        </span>
+        <button
+          type="button"
+          disabled={saving}
+          aria-pressed={picked}
+          onClick={() => onToggle(role.id)}
+          className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-[8px] px-3 text-[12.5px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6] disabled:cursor-wait ${
+            picked
+              ? 'border border-[#0167F6]/30 bg-[#E8EEFF] text-[#0167F6] hover:bg-[#D7E3FF]'
+              : limitReached
+                ? 'border border-[#C9D1E3] bg-white text-[#475373] hover:border-[#6378F9] hover:text-[#0E1B3D]'
+                : 'bg-[#0167F6] text-white hover:bg-[#0052C8]'
+          }`}
+        >
+          {saving ? (
+            'Saving…'
+          ) : picked ? (
+            <>
+              <Check className="size-3.5" aria-hidden="true" /> Goal set
+            </>
+          ) : (
+            'Set goals'
+          )}
+        </button>
       </div>
     </li>
   );

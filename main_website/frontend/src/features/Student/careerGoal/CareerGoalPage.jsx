@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Compass, RefreshCw, Search, X } from 'lucide-react';
 import { apiFetch, userMessage } from '../../../services/apiClient';
-import { BODY, CARD, HEADING_FONT, INK, MUTED, PAGE, PRIMARY, SECONDARY, SMALL, SOFT } from '../profile/profileTheme';
+import { BODY, CARD, HEADING_FONT, INK, MUTED, PAGE, SECONDARY, SMALL, SOFT } from '../profile/profileTheme';
 import RoleCard from './RoleCard';
 import RoleDetailsModal from './RoleDetailsModal';
 
@@ -37,7 +37,7 @@ export default function CareerGoalPage({ token, onSaved, onTakeTest }) {
   const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [reloads, setReloads] = useState(0); // "Try again" bumps it to load once more
-  const [saving, setSaving] = useState(false);
+  const [savingId, setSavingId] = useState(null);
   const [saveError, setSaveError] = useState('');
   const [added, setAdded] = useState(null); // skill names the last save added
 
@@ -67,30 +67,43 @@ export default function CareerGoalPage({ token, onSaved, onTakeTest }) {
   };
 
   const full = selected.length >= maxGoals;
-  const unchanged = selected.length === savedIds.length && selected.every((id) => savedIds.includes(id));
 
-  const toggle = (id) => {
+  const toggle = async (id) => {
+    if (savingId) return;
     setSaveError('');
-    setSelected((list) => (list.includes(id) ? list.filter((item) => item !== id) : list.length >= maxGoals ? list : [...list, id]));
-  };
+    const alreadyPicked = selected.includes(id);
+    if (!alreadyPicked && full) {
+      setSaveError(`You can set up to ${maxGoals} career goals. Click “Goal set” or × on one to swap.`);
+      return;
+    }
+    const nextSelected = alreadyPicked
+      ? selected.filter((item) => item !== id)
+      : [...selected, id];
 
-  const save = async () => {
-    setSaving(true);
-    setSaveError('');
+    if (nextSelected.length === 0) {
+      setSaveError('Keep at least 1 career goal set, or pick another role first.');
+      return;
+    }
+
+    const previous = selected;
+    setSelected(nextSelected);
+    setSavingId(id);
     try {
-      const res = await apiFetch('/student/career-goals', { token, method: 'PUT', json: { roleIds: selected } });
+      const res = await apiFetch('/student/career-goals', { token, method: 'PUT', json: { roleIds: nextSelected } });
       const data = await res.json().catch(() => null);
       if (res.ok) {
-        setSavedIds(data.selectedIds || selected);
-        setAdded((data.added || []).map((skill) => skill.name));
-        await onSaved?.();
+        setSavedIds(data?.selectedIds || nextSelected);
+        setAdded((data?.added || []).map((skill) => skill.name));
+        void onSaved?.();
       } else {
+        setSelected(previous);
         setSaveError(res.status >= 500 || !data?.error ? SAVE_ERROR : data.error);
       }
     } catch (err) {
+      setSelected(previous);
       setSaveError(userMessage(err, SAVE_ERROR));
     }
-    setSaving(false);
+    setSavingId(null);
   };
 
   const pickedRoles = useMemo(
@@ -223,12 +236,15 @@ export default function CareerGoalPage({ token, onSaved, onTakeTest }) {
                     />
                   </label>
                 )}
-                {saveError && <span role="alert" className="text-[13.5px] text-[#C8281C]">{saveError}</span>}
-                <button type="button" onClick={save} disabled={saving || selected.length === 0 || unchanged} className={`${PRIMARY} h-9 px-4 text-[14px]!`}>
-                  {saving ? 'Saving…' : 'Save my goals'}
-                </button>
+                {savingId && <span className={`text-[13px] font-medium ${MUTED}`}>Saving…</span>}
               </div>
             </div>
+
+            {saveError && (
+              <div role="status" className="rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-2.5 text-[13.5px] font-medium text-[#B91C1C]">
+                {saveError}
+              </div>
+            )}
 
             {visibleRoles.length === 0 ? (
               <div className={`${CARD} flex flex-wrap items-center justify-between gap-3 p-5`}>
@@ -241,7 +257,6 @@ export default function CareerGoalPage({ token, onSaved, onTakeTest }) {
               <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 xl:grid-cols-3">
                 {visibleRoles.map((role, index) => {
                   const picked = selected.includes(role.id);
-                  const disabled = !picked && full;
                   return (
                     <RoleCard
                       key={role.id}
@@ -249,8 +264,8 @@ export default function CareerGoalPage({ token, onSaved, onTakeTest }) {
                       index={index}
                       total={visibleRoles.length}
                       picked={picked}
-                      disabled={disabled}
-                      maxGoals={maxGoals}
+                      limitReached={!picked && full}
+                      saving={savingId === role.id}
                       onToggle={toggle}
                       onInspect={setInspectedRole}
                     />
@@ -265,7 +280,7 @@ export default function CareerGoalPage({ token, onSaved, onTakeTest }) {
       <RoleDetailsModal
         role={inspectedRole}
         picked={Boolean(inspectedRole && selected.includes(inspectedRole.id))}
-        disabled={Boolean(inspectedRole && !selected.includes(inspectedRole.id) && full)}
+        disabled={Boolean(savingId || (inspectedRole && !selected.includes(inspectedRole.id) && full))}
         maxGoals={maxGoals}
         onToggle={toggle}
         onClose={() => setInspectedRole(null)}
