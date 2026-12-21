@@ -18,14 +18,19 @@ const getRazorpayInstance = () => new Razorpay({
   key_secret: env.RAZORPAY_KEY_SECRET
 });
 
-/** Compute wallet deduction (paise) respecting Razorpay's ₹1 minimum when paying a non-zero remainder. */
-function computeWalletUsage(afterCouponPaise, walletBalancePaise) {
+/** Compute wallet deduction (paise) respecting optional per-package cap and Razorpay's ₹1 minimum. */
+function computeWalletUsage(afterCouponPaise, walletBalancePaise, walletLimitPaise = null) {
   const payableBeforeWallet = Math.max(0, Number(afterCouponPaise) || 0);
   const available = Math.max(0, Number(walletBalancePaise) || 0);
-  if (payableBeforeWallet === 0 || available === 0) {
+  const cap = walletLimitPaise === null || walletLimitPaise === undefined
+    ? null
+    : Math.max(0, Number(walletLimitPaise) || 0);
+  if (payableBeforeWallet === 0 || available === 0 || cap === 0) {
     return { walletUsed: 0, finalPayable: payableBeforeWallet };
   }
-  let walletUsed = Math.min(available, payableBeforeWallet);
+  let walletUsed = cap === null
+    ? Math.min(available, payableBeforeWallet)
+    : Math.min(available, payableBeforeWallet, cap);
   let finalPayable = payableBeforeWallet - walletUsed;
   if (finalPayable > 0 && finalPayable < MIN_AMOUNT && payableBeforeWallet >= MIN_AMOUNT) {
     walletUsed = Math.max(0, payableBeforeWallet - MIN_AMOUNT);
@@ -177,7 +182,7 @@ exports.createOrder = async (req, res) => {
     // Only STUDENT accounts have referral wallets; calculate exact paise split server-side.
     const availableWallet = req.user.role === 'STUDENT' ? Math.max(0, buyer?.walletBalance ?? 0) : 0;
     const { walletUsed, finalPayable } = useWallet
-      ? computeWalletUsage(amountAfterCoupon, availableWallet)
+      ? computeWalletUsage(amountAfterCoupon, availableWallet, plan.walletLimitPaise ?? null)
       : { walletUsed: 0, finalPayable: amountAfterCoupon };
 
     const grants = grantsOf(plan);

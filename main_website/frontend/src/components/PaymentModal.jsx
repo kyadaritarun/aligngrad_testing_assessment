@@ -6,13 +6,18 @@ import { formatInr, planLengthText } from '../utils/format';
 
 const RAZORPAY_MIN_PAISE = 100; // ₹1 minimum for Razorpay when non-zero
 
-function previewWalletDeduction(afterCouponPaise, walletBalancePaise) {
+function previewWalletDeduction(afterCouponPaise, walletBalancePaise, walletLimitPaise = null) {
   const payableBeforeWallet = Math.max(0, Number(afterCouponPaise) || 0);
   const available = Math.max(0, Number(walletBalancePaise) || 0);
-  if (payableBeforeWallet === 0 || available === 0) {
+  const cap = walletLimitPaise === null || walletLimitPaise === undefined
+    ? null
+    : Math.max(0, Number(walletLimitPaise) || 0);
+  if (payableBeforeWallet === 0 || available === 0 || cap === 0) {
     return { walletUsed: 0, finalPayable: payableBeforeWallet, clampedForGateway: false };
   }
-  let walletUsed = Math.min(available, payableBeforeWallet);
+  let walletUsed = cap === null
+    ? Math.min(available, payableBeforeWallet)
+    : Math.min(available, payableBeforeWallet, cap);
   let finalPayable = payableBeforeWallet - walletUsed;
   let clampedForGateway = false;
   if (finalPayable > 0 && finalPayable < RAZORPAY_MIN_PAISE && payableBeforeWallet >= RAZORPAY_MIN_PAISE) {
@@ -86,8 +91,10 @@ export default function PaymentModal({
   const availableWallet = isStudent ? Math.max(0, Number(walletBalanceProp ?? loadedWallet ?? 0)) : 0;
   const fullPrice = current?.amount != null ? formatInr(current.amount) : '';
   const amountAfterCoupon = coupon ? coupon.finalAmount : (current?.amount ?? null);
-  const walletCalc = (useWallet && amountAfterCoupon != null)
-    ? previewWalletDeduction(amountAfterCoupon, availableWallet)
+  const walletLimitPaise = current?.walletLimitPaise ?? null;
+  const walletDisabledOnPlan = walletLimitPaise === 0;
+  const walletCalc = (useWallet && amountAfterCoupon != null && !walletDisabledOnPlan)
+    ? previewWalletDeduction(amountAfterCoupon, availableWallet, walletLimitPaise)
     : { walletUsed: 0, finalPayable: amountAfterCoupon ?? 0, clampedForGateway: false };
   const finalDuePaise = amountAfterCoupon != null ? walletCalc.finalPayable : null;
   const packPrice = finalDuePaise != null ? formatInr(finalDuePaise) : fullPrice || 'Loading price…';
@@ -152,7 +159,12 @@ export default function PaymentModal({
       setError(null);
 
       // 1. Request backend to create order (or unlock immediately when wallet covers 100%)
-      const order = await createPaymentOrder(token, orderPlanType, coupon?.code, useWallet && availableWallet > 0);
+      const order = await createPaymentOrder(
+        token,
+        orderPlanType,
+        coupon?.code,
+        useWallet && availableWallet > 0 && !walletDisabledOnPlan
+      );
 
       if (order.paidWithWallet) {
         setLoading(false);
@@ -312,17 +324,19 @@ export default function PaymentModal({
             {isStudent && availableWallet > 0 && (
               <label
                 htmlFor="use-referral-wallet"
-                className={`mb-4 flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors ${
-                  useWallet
-                    ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
-                    : 'border-outline-variant bg-surface-container hover:border-emerald-400/70'
+                className={`mb-4 flex items-start gap-2.5 rounded-xl border p-3 transition-colors ${
+                  walletDisabledOnPlan
+                    ? 'cursor-not-allowed border-outline-variant bg-surface-container opacity-70'
+                    : useWallet
+                      ? 'cursor-pointer border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30'
+                      : 'cursor-pointer border-outline-variant bg-surface-container hover:border-emerald-400/70'
                 }`}
               >
                 <input
                   id="use-referral-wallet"
                   type="checkbox"
-                  checked={useWallet}
-                  disabled={loading || !current}
+                  checked={useWallet && !walletDisabledOnPlan}
+                  disabled={loading || !current || walletDisabledOnPlan}
                   onChange={(e) => setUseWallet(e.target.checked)}
                   className="mt-0.5 size-4 accent-emerald-700"
                 />
@@ -337,11 +351,15 @@ export default function PaymentModal({
                     </span>
                   </div>
                   <p className="mt-0.5 text-on-surface-variant">
-                    {useWallet && walletCalc.walletUsed > 0
-                      ? walletCoversAll
-                        ? `Covers the full ${formatInr(walletCalc.walletUsed)} — instant unlock, no Razorpay needed.`
-                        : `Applies ${formatInr(walletCalc.walletUsed)} from your wallet.${walletCalc.clampedForGateway ? ' (₹1 minimum applies for Razorpay.)' : ''}`
-                      : 'Apply your referral & welcome bonus balance to reduce this payment.'}
+                    {walletDisabledOnPlan
+                      ? 'Wallet balance cannot be used on this plan.'
+                      : useWallet && walletCalc.walletUsed > 0
+                        ? walletCoversAll
+                          ? `Covers the full ${formatInr(walletCalc.walletUsed)} — instant unlock, no Razorpay needed.`
+                          : `Applies ${formatInr(walletCalc.walletUsed)} from your wallet.${walletLimitPaise != null ? ` (Plan wallet limit: ${formatInr(walletLimitPaise)}.)` : ''}${walletCalc.clampedForGateway ? ' (₹1 minimum applies for Razorpay.)' : ''}`
+                        : walletLimitPaise != null
+                          ? `Up to ${formatInr(walletLimitPaise)} from your wallet can be used on this plan.`
+                          : 'Apply your referral & welcome bonus balance to reduce this payment.'}
                   </p>
                 </div>
               </label>

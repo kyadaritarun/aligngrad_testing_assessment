@@ -8,10 +8,10 @@ const database = require('../../config/database');
 // A plan nobody has bought can be deleted (deletePackage).
 const crypto = require('crypto');
 
-const PACKAGE_COLUMNS = '"id", "code", "role", "label", "amount", "currency", "purchasable", "active", "premium", "durationMonths", "jobCredits", "profileViews", "profileDownloads", "jobApplyLimit", "gigApplyLimit", "createdAt", "updatedAt"';
-const PACKAGE_FIELDS = ['label', 'amount', 'active', 'durationMonths', 'jobCredits', 'profileViews', 'profileDownloads', 'jobApplyLimit', 'gigApplyLimit'];
+const PACKAGE_COLUMNS = '"id", "code", "role", "label", "amount", "currency", "purchasable", "active", "premium", "durationMonths", "jobCredits", "profileViews", "profileDownloads", "jobApplyLimit", "gigApplyLimit", "walletLimitPaise", "createdAt", "updatedAt"';
+const PACKAGE_FIELDS = ['label', 'amount', 'active', 'durationMonths', 'jobCredits', 'profileViews', 'profileDownloads', 'jobApplyLimit', 'gigApplyLimit', 'walletLimitPaise'];
 const RECRUITER_ONLY = ['jobCredits', 'profileViews', 'profileDownloads'];
-const STUDENT_ONLY = ['jobApplyLimit', 'gigApplyLimit'];
+const STUDENT_ONLY = ['jobApplyLimit', 'gigApplyLimit', 'walletLimitPaise'];
 
 /** A new plan's code: STUDENT_3F9A1C or RECRUITER_7B20E4 (orders store it as planType). */
 const newPackageCode = (role) => `${role}_${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -33,11 +33,11 @@ exports.createPackage = async (req, res, next) => {
       return res.status(400).json({ success: false, error: 'Job credits, views and downloads are for recruiter plans only.' });
     }
     if (recruiter && STUDENT_ONLY.some((key) => body[key] !== undefined && body[key] !== null)) {
-      return res.status(400).json({ success: false, error: 'Job apply limit and gig apply limit are for student plans only.' });
+      return res.status(400).json({ success: false, error: 'Job/gig apply limits and wallet limit are for student plans only.' });
     }
     const { rows } = await database.getDB().query(
-      `INSERT INTO "Package" ("code", "role", "label", "amount", "purchasable", "active", "premium", "durationMonths", "jobCredits", "profileViews", "profileDownloads", "jobApplyLimit", "gigApplyLimit")
-       VALUES ($1, $2, $3, $4, true, true, $5, $6, $7, $8, $9, $10, $11) RETURNING ${PACKAGE_COLUMNS}`,
+      `INSERT INTO "Package" ("code", "role", "label", "amount", "purchasable", "active", "premium", "durationMonths", "jobCredits", "profileViews", "profileDownloads", "jobApplyLimit", "gigApplyLimit", "walletLimitPaise")
+       VALUES ($1, $2, $3, $4, true, true, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING ${PACKAGE_COLUMNS}`,
       [
         newPackageCode(body.role), body.role, body.label, body.amount,
         !recruiter, // candidates' plans give Student Pro
@@ -46,7 +46,8 @@ exports.createPackage = async (req, res, next) => {
         recruiter ? body.profileViews ?? null : null,
         recruiter ? body.profileDownloads ?? null : null,
         !recruiter ? body.jobApplyLimit ?? null : null,
-        !recruiter ? body.gigApplyLimit ?? null : null
+        !recruiter ? body.gigApplyLimit ?? null : null,
+        !recruiter ? body.walletLimitPaise ?? null : null
       ]
     );
     res.status(201).json({ success: true, package: rows[0] });
@@ -81,7 +82,10 @@ exports.updatePackage = async (req, res, next) => {
       return res.status(400).json({ success: false, error: 'Job credits, views and downloads are for recruiter plans only.' });
     }
     if (pkg.role === 'RECRUITER' && STUDENT_ONLY.some((key) => body[key] !== undefined && body[key] !== null)) {
-      return res.status(400).json({ success: false, error: 'Job apply limit and gig apply limit are for student plans only.' });
+      return res.status(400).json({ success: false, error: 'Job/gig apply limits and wallet limit are for student plans only.' });
+    }
+    if (!pkg.purchasable && body.walletLimitPaise !== undefined && body.walletLimitPaise !== null) {
+      return res.status(400).json({ success: false, error: 'The free plan has no price, so a wallet limit doesn’t apply.' });
     }
     const fields = PACKAGE_FIELDS.filter((key) => body[key] !== undefined);
     if (fields.length === 0) return res.json({ success: true, package: pkg });

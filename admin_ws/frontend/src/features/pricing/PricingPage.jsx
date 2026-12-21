@@ -7,7 +7,7 @@ import { LoadError } from '../../components/ui/Notice.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import { Panel, PanelBody, PanelHeader } from '../../components/ui/Panel.jsx';
 import { Loading } from '../../components/ui/States.jsx';
-import { lengthText, parseAllowance, parseMonths, toPaise, toRupeeInput } from '../../utils/pricing.js';
+import { lengthText, parseAllowance, parseMonths, parseOptionalRupeesToPaise, toPaise, toRupeeInput } from '../../utils/pricing.js';
 
 const ROLE_LABEL = { STUDENT: 'Students', RECRUITER: 'Recruiters' };
 const cell = 'px-3 py-2.5 align-top';
@@ -61,7 +61,7 @@ export default function PricingPage() {
               <NewPlanForm onCreated={(created) => setPackages((list) => [...list, created])} />
             </PanelBody>
             <div className="overflow-x-auto border-t border-line">
-              <table className="w-full min-w-[1220px] text-left text-sm">
+              <table className="w-full min-w-[1440px] border-separate border-spacing-0 text-left text-sm">
                 <thead className="text-xs uppercase tracking-wide text-muted">
                   <tr>
                     <th className={cell}>Plan</th>
@@ -73,8 +73,11 @@ export default function PricingPage() {
                     <th className={cell}>Downloads (Excel + resumes)</th>
                     <th className={cell}>Job apply limit</th>
                     <th className={cell}>Gig apply limit</th>
+                    <th className={cell}>Wallet limit (₹)</th>
                     <th className={cell}>On sale</th>
-                    <th className={cell} />
+                    <th className={`${cell} sticky right-0 z-10 border-l border-line bg-panel shadow-[-6px_0_12px_-8px_rgba(15,23,42,0.16)]`}>
+                      Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -96,7 +99,7 @@ export default function PricingPage() {
   );
 }
 
-const EMPTY_PLAN = { role: 'STUDENT', label: '', amount: '', durationMonths: '', jobCredits: '', profileViews: '', profileDownloads: '', jobApplyLimit: '', gigApplyLimit: '' };
+const EMPTY_PLAN = { role: 'STUDENT', label: '', amount: '', durationMonths: '', jobCredits: '', profileViews: '', profileDownloads: '', jobApplyLimit: '', gigApplyLimit: '', walletLimitRupees: '' };
 
 /** "Add a plan": for candidates (Student Pro for N months or for life) or recruiters (credits and allowances). */
 function NewPlanForm({ onCreated }) {
@@ -125,6 +128,9 @@ function NewPlanForm({ onCreated }) {
         if (parsed.error) return setMessage({ tone: 'bad', text: parsed.error });
         plan[key] = parsed.value;
       }
+      const walletCap = parseOptionalRupeesToPaise(form.walletLimitRupees);
+      if (walletCap.error) return setMessage({ tone: 'bad', text: walletCap.error });
+      plan.walletLimitPaise = walletCap.value;
     }
     setBusy(true);
     setMessage({ tone: '', text: '' });
@@ -176,6 +182,9 @@ function NewPlanForm({ onCreated }) {
           <Field label="Gig apply limit" hint="Empty = unlimited">
             <input inputMode="numeric" className={inputClass} value={form.gigApplyLimit} onChange={set('gigApplyLimit')} />
           </Field>
+          <Field label="Wallet limit (₹)" hint="Empty = unlimited, 0 = off">
+            <input inputMode="decimal" className={inputClass} value={form.walletLimitRupees} onChange={set('walletLimitRupees')} placeholder="e.g. 20" />
+          </Field>
         </>
       )}
       <div className="flex items-center gap-3 sm:col-span-2 xl:col-span-4">
@@ -197,6 +206,7 @@ function PackageRow({ pkg, onSaved, onDeleted }) {
     profileDownloads: pkg.profileDownloads ?? '',
     jobApplyLimit: pkg.jobApplyLimit ?? '',
     gigApplyLimit: pkg.gigApplyLimit ?? '',
+    walletLimitRupees: toRupeeInput(pkg.walletLimitPaise),
     active: pkg.active
   }));
   const [busy, setBusy] = useState(false);
@@ -230,6 +240,11 @@ function PackageRow({ pkg, onSaved, onDeleted }) {
         if (parsed.error) return setMessage({ tone: 'bad', text: parsed.error });
         changes[key] = parsed.value;
       }
+      if (pkg.purchasable) {
+        const walletCap = parseOptionalRupeesToPaise(form.walletLimitRupees);
+        if (walletCap.error) return setMessage({ tone: 'bad', text: walletCap.error });
+        changes.walletLimitPaise = walletCap.value;
+      }
     }
     setBusy(true);
     setMessage({ tone: '', text: '' });
@@ -258,48 +273,52 @@ function PackageRow({ pkg, onSaved, onDeleted }) {
   };
 
   const input = `${inputClass} py-1.5`;
+  const rowCell = `${cell} border-t border-line`;
   return (
-    <tr className="border-t border-line">
-      <td className={cell}>
-        <input aria-label={`Name of ${pkg.code}`} className={input} value={form.label} onChange={set('label')} maxLength={60} />
-        <span className="mt-1 block text-xs text-muted">
+    <tr>
+      <td className={rowCell}>
+        <input aria-label={`Name of ${pkg.code}`} className={`${input} min-w-[190px] w-48`} value={form.label} onChange={set('label')} maxLength={60} />
+        <span className="mt-1 block whitespace-nowrap text-xs text-muted">
           {pkg.code}
           {!recruiter && pkg.purchasable ? ` · Student Pro, ${lengthText(form.durationMonths === '' ? null : Number(form.durationMonths), pkg.role).toLowerCase()}` : ''}
           {!recruiter && !pkg.purchasable ? ' · Default free tier' : ''}
         </span>
       </td>
-      <td className={`${cell} pt-4`}>{ROLE_LABEL[pkg.role] || pkg.role}</td>
-      <td className={cell}>
+      <td className={`${rowCell} whitespace-nowrap pt-4`}>{ROLE_LABEL[pkg.role] || pkg.role}</td>
+      <td className={rowCell}>
         {pkg.purchasable ? <input aria-label={`Price of ${pkg.label} in rupees`} inputMode="decimal" className={`${input} w-28`} value={form.amount} onChange={set('amount')} /> : <span className="block pt-2 text-muted">Free</span>}
       </td>
-      <td className={cell}>
+      <td className={rowCell}>
         {pkg.purchasable ? (
           <input aria-label={`Length of ${pkg.label} in months`} inputMode="numeric" className={`${input} w-24`} value={form.durationMonths} onChange={set('durationMonths')} placeholder={recruiter ? 'No end' : 'For life'} />
         ) : (
-          <span className="block pt-2 text-muted">No end</span>
+          <span className="block whitespace-nowrap pt-2 text-muted">No end</span>
         )}
       </td>
-      <td className={cell}>
-        {recruiter && pkg.purchasable ? <input aria-label={`Job credits in ${pkg.label}`} inputMode="numeric" className={`${input} w-24`} value={form.jobCredits} onChange={set('jobCredits')} placeholder="None" /> : <span className="block pt-2 text-muted">{recruiter ? 'From the account' : '—'}</span>}
+      <td className={rowCell}>
+        {recruiter && pkg.purchasable ? <input aria-label={`Job credits in ${pkg.label}`} inputMode="numeric" className={`${input} w-24`} value={form.jobCredits} onChange={set('jobCredits')} placeholder="None" /> : <span className="block whitespace-nowrap pt-2 text-muted">{recruiter ? 'From the account' : '—'}</span>}
       </td>
-      <td className={cell}>
-        {recruiter ? <input aria-label={`Profile views in ${pkg.label}`} inputMode="numeric" className={`${input} w-24`} value={form.profileViews} onChange={set('profileViews')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
+      <td className={rowCell}>
+        {recruiter ? <input aria-label={`Profile views in ${pkg.label}`} inputMode="numeric" className={`${input} w-28`} value={form.profileViews} onChange={set('profileViews')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
       </td>
-      <td className={cell}>
-        {recruiter ? <input aria-label={`Profile downloads in ${pkg.label}`} inputMode="numeric" className={`${input} w-24`} value={form.profileDownloads} onChange={set('profileDownloads')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
+      <td className={rowCell}>
+        {recruiter ? <input aria-label={`Profile downloads in ${pkg.label}`} inputMode="numeric" className={`${input} w-28`} value={form.profileDownloads} onChange={set('profileDownloads')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
       </td>
-      <td className={cell}>
-        {!recruiter ? <input aria-label={`Job apply limit in ${pkg.label}`} inputMode="numeric" className={`${input} w-24`} value={form.jobApplyLimit} onChange={set('jobApplyLimit')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
+      <td className={rowCell}>
+        {!recruiter ? <input aria-label={`Job apply limit in ${pkg.label}`} inputMode="numeric" className={`${input} w-28`} value={form.jobApplyLimit} onChange={set('jobApplyLimit')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
       </td>
-      <td className={cell}>
-        {!recruiter ? <input aria-label={`Gig apply limit in ${pkg.label}`} inputMode="numeric" className={`${input} w-24`} value={form.gigApplyLimit} onChange={set('gigApplyLimit')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
+      <td className={rowCell}>
+        {!recruiter ? <input aria-label={`Gig apply limit in ${pkg.label}`} inputMode="numeric" className={`${input} w-28`} value={form.gigApplyLimit} onChange={set('gigApplyLimit')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
       </td>
-      <td className={`${cell} pt-4`}>
+      <td className={rowCell}>
+        {!recruiter && pkg.purchasable ? <input aria-label={`Wallet limit in ${pkg.label} in rupees`} inputMode="decimal" className={`${input} w-28`} value={form.walletLimitRupees} onChange={set('walletLimitRupees')} placeholder="Unlimited" /> : <span className="block pt-2 text-muted">—</span>}
+      </td>
+      <td className={`${rowCell} pt-4`}>
         {pkg.purchasable ? <input type="checkbox" aria-label={`${pkg.label} is on sale`} checked={form.active} onChange={set('active')} className="size-4 accent-[var(--color-accent)]" /> : <span className="text-muted">—</span>}
       </td>
-      <td className={cell}>
+      <td className={`${rowCell} sticky right-0 z-10 border-l border-line bg-panel shadow-[-6px_0_12px_-8px_rgba(15,23,42,0.16)]`}>
         <div className="flex flex-col items-start gap-1">
-          <div className="flex gap-1.5">
+          <div className="flex gap-1.5 whitespace-nowrap">
             <Button size="sm" variant="primary" loading={busy} onClick={save}>Save</Button>
             {pkg.purchasable && (
               <Button size="sm" variant="danger" icon={Trash2} loading={deleting} onClick={remove} aria-label={`Delete ${pkg.label}`}>

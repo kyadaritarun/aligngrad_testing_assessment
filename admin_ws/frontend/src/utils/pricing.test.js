@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allowanceText, audienceText, couponState, discountText, lengthText, parseAllowance, parseMonths, rupees, toPaise, toRupeeInput, usesText } from './pricing.js';
+import { allowanceText, audienceText, couponState, discountText, lengthText, parseAllowance, parseMonths, parseOptionalRupeesToPaise, rupees, toPaise, toRupeeInput, usesText } from './pricing.js';
 
 test('plan lengths: empty is for life / no end, otherwise 1 to 120 months', () => {
   assert.deepEqual(parseMonths(''), { value: null });
@@ -22,6 +22,12 @@ test('rupees and paise both ways', () => {
   assert.equal(toPaise('12.345'), null);
   assert.equal(toPaise('abc'), null);
   assert.equal(toRupeeInput(199950), '1999.5');
+  assert.equal(toRupeeInput(null), '');
+  assert.deepEqual(parseOptionalRupeesToPaise(''), { value: null });
+  assert.deepEqual(parseOptionalRupeesToPaise('0'), { value: 0 });
+  assert.deepEqual(parseOptionalRupeesToPaise('20'), { value: 2000 });
+  assert.deepEqual(parseOptionalRupeesToPaise('30.50'), { value: 3050 });
+  assert.ok(parseOptionalRupeesToPaise('abc').error);
 });
 
 test('allowances: empty is unlimited, otherwise a whole number', () => {

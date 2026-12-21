@@ -6,6 +6,7 @@ const { ID_REGEX } = require('../../utils/ids');
 // src/modules/payments/plans.js and coupons.js).
 
 const allowance = z.number().int().min(0).max(1000000).nullable().optional();
+const walletLimitPaise = z.number().int().min(0).max(100000000).nullable().optional();
 
 const packageCodeParams = z.object({ code: z.string().regex(/^[A-Z0-9_]{2,40}$/, 'Invalid package code') });
 
@@ -22,7 +23,8 @@ const createPackageSchema = {
     profileViews: allowance,
     profileDownloads: allowance,
     jobApplyLimit: allowance,
-    gigApplyLimit: allowance
+    gigApplyLimit: allowance,
+    walletLimitPaise
   }).strict()
 };
 
@@ -37,7 +39,8 @@ const updatePackageSchema = {
     profileViews: allowance,
     profileDownloads: allowance,
     jobApplyLimit: allowance,
-    gigApplyLimit: allowance
+    gigApplyLimit: allowance,
+    walletLimitPaise
   }).strict()
 };
 

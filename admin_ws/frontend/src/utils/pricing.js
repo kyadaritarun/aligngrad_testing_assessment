@@ -15,8 +15,20 @@ export function toPaise(text) {
   return Math.round(Number(cleaned) * 100);
 }
 
-/** The rupee amount to show in an input for paise ("2500", "1999.5"). */
-export const toRupeeInput = (paise) => String((Number(paise) || 0) / 100);
+/** The rupee amount to show in an input for paise ("2500", "1999.5"), or '' when null/undefined. */
+export const toRupeeInput = (paise) => (paise === null || paise === undefined ? '' : String(Number(paise) / 100));
+
+/**
+ * Optional rupee cap the admin typed ('', '0', '20', '19.50'): empty means unlimited ({ value: null }),
+ * otherwise converts rupees to paise. Returns { value } or { error }.
+ */
+export function parseOptionalRupeesToPaise(text) {
+  const trimmed = String(text ?? '').trim();
+  if (trimmed === '') return { value: null };
+  const paise = toPaise(trimmed);
+  if (paise === null) return { error: 'Enter a rupee amount (e.g. 20 or 0), or leave empty for unlimited.' };
+  return { value: paise };
+}
 
 /**
  * An allowance the admin typed: '' means unlimited (null), otherwise a whole number 0 or more.

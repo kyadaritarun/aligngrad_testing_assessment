@@ -251,3 +251,16 @@ test('partial wallet order debits wallet atomically during verifyPayment and blo
   );
   assert.strictEqual(res2.statusCode, 409);
 });
+
+test('computeWalletUsage enforces per-package walletLimitPaise cap cleanly', () => {
+  // User has ₹3,000 wallet buying ₹299 plan with ₹20 package limit -> only ₹20 deducted, ₹279 due
+  assert.deepStrictEqual(payments.computeWalletUsage(29900, 300000, 2000), { walletUsed: 2000, finalPayable: 27900 });
+  // ₹30 package limit -> ₹30 deducted, ₹269 due
+  assert.deepStrictEqual(payments.computeWalletUsage(29900, 300000, 3000), { walletUsed: 3000, finalPayable: 26900 });
+  // Cap of 0 disables wallet completely even with ₹3,000 wallet
+  assert.deepStrictEqual(payments.computeWalletUsage(29900, 300000, 0), { walletUsed: 0, finalPayable: 29900 });
+  // Null cap allows up to full balance
+  assert.deepStrictEqual(payments.computeWalletUsage(29900, 300000, null), { walletUsed: 29900, finalPayable: 0 });
+  // Razorpay ₹1 minimum still respected if cap would leave < ₹1 remainder
+  assert.deepStrictEqual(payments.computeWalletUsage(2050, 300000, 2000), { walletUsed: 1950, finalPayable: 100 });
+});

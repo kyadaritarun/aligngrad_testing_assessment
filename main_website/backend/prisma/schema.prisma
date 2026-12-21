@@ -313,6 +313,7 @@ model Package {
   profileDownloads Int? // candidates a company may export (case 16)
   jobApplyLimit    Int? // max job applications included for a student plan (null = unlimited)
   gigApplyLimit    Int? // max gig pitches included for a student plan (null = unlimited)
+  walletLimitPaise Int? // max referral wallet paise usable on this plan (null = unlimited, 0 = disabled)
   createdAt        DateTime @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 }

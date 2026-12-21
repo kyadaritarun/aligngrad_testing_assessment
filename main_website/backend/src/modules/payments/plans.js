@@ -40,6 +40,7 @@ const toOffer = (pkg) => ({
   profileDownloads: pkg.profileDownloads ?? null,
   jobApplyLimit: pkg.jobApplyLimit ?? null,
   gigApplyLimit: pkg.gigApplyLimit ?? null,
+  walletLimitPaise: pkg.walletLimitPaise ?? null,
   durationMonths: pkg.durationMonths ?? null
 });
 

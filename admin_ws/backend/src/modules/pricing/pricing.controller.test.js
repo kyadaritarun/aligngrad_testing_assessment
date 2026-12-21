@@ -102,3 +102,32 @@ test('student plans support jobApplyLimit/gigApplyLimit, while purchasable paid 
   assert.equal(res.body.package.jobApplyLimit, 5);
   assert.equal(res.body.package.gigApplyLimit, 3);
 });
+
+test('student paid plans support optional walletLimitPaise while recruiter/free reject it', async () => {
+  const validWithCap = createPackageSchema.body.safeParse({
+    role: 'STUDENT',
+    label: 'Starter Capped',
+    amount: 29900,
+    walletLimitPaise: 2000
+  });
+  assert.equal(validWithCap.success, true);
+
+  const recruiterRes = fakeRes();
+  const recruiterPkg = { code: 'RECRUITER_5_PACK', role: 'RECRUITER', label: 'Recruiter', purchasable: true };
+  database.getDB = () => ({ query: async () => ({ rows: [recruiterPkg] }) });
+  await updatePackage({ params: { code: 'RECRUITER_5_PACK' }, body: { walletLimitPaise: 2000 } }, recruiterRes, (err) => { throw err; });
+  assert.equal(recruiterRes.statusCode, 400);
+
+  const paidStudent = { code: 'STUDENT_C39EAD', role: 'STUDENT', label: 'Starter', amount: 29900, purchasable: true };
+  database.getDB = () => ({
+    query: async (sql, params) => {
+      if (sql.startsWith('UPDATE "Package"')) return { rows: [{ ...paidStudent, walletLimitPaise: params[1] }] };
+      if (sql.startsWith('SELECT')) return { rows: [paidStudent] };
+      throw new Error(`unexpected query: ${sql}`);
+    }
+  });
+  const okRes = fakeRes();
+  await updatePackage({ params: { code: 'STUDENT_C39EAD' }, body: { walletLimitPaise: 2000 } }, okRes, (err) => { throw err; });
+  assert.equal(okRes.statusCode, 200);
+  assert.equal(okRes.body.package.walletLimitPaise, 2000);
+});

@@ -153,6 +153,7 @@ test('status returns the server-side offer and quota; history lists only paid ro
     profileDownloads: null,
     jobApplyLimit: null,
     gigApplyLimit: null,
+    walletLimitPaise: null,
     durationMonths: null
   });
   assert.strictEqual(status.body.quotaInfo.jobPostingQuota, 1 + PLANS.RECRUITER_5_PACK.jobCredits);
