@@ -1,15 +1,11 @@
 import { useState } from 'react';
-import { Check, Copy, ExternalLink, Link2, Share2 } from 'lucide-react';
-import { CANDIDATE_URL } from '../../../config';
-import { CARD, HEADING_FONT, INK, LINK, MUTED, SECONDARY, SMALL } from './profileTheme';
-
-/** The address of a student's shareable profile (sheet case 9; public page PublicProfilePage). */
-const publicProfileUrl = (username) => `${CANDIDATE_URL || window.location.origin}/u/${encodeURIComponent(username)}`;
+import { Check, Copy, Link2 } from 'lucide-react';
+import { CARD, HEADING_FONT, INK, MUTED } from './profileTheme';
+import { publicProfileUrl } from './profileRules';
 
 /**
- * "Share your verified profile" (sheet case 9): the student turns their public page on or off and
- * copies or shares its link. The page shows name, photo, education, bio, badges and passed skills,
- * never contact details. Saves through the Profile page's onSaveProfile({ publicProfile }).
+ * "Share your verified profile" (sheet case 9): the student turns their public page on or off
+ * and views or copies their public URL. Saves through the Profile page's onSaveProfile({ publicProfile }).
  */
 export default function ShareProfileCard({ data, onSaveProfile, onNotify }) {
   const [saving, setSaving] = useState(false);
@@ -23,17 +19,19 @@ export default function ShareProfileCard({ data, onSaveProfile, onNotify }) {
     setSaving(true);
     setError('');
     const result = await onSaveProfile({ publicProfile: !on });
-    if (result?.ok) onNotify?.(on ? 'Your shareable profile is off.' : 'Your shareable profile is on. Copy the link to share it.', 'success');
+    if (result?.ok) onNotify?.(on ? 'Your shareable profile is off.' : 'Your shareable profile is on. Click Share at the top of the page to share it.', 'success');
     else setError(result?.error || 'That didn’t save. Try again.');
     setSaving(false);
   };
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      onNotify?.('Profile link copied!', 'success');
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      setError('Your browser blocked copying. Open the page and copy its address.');
+      setError('Your browser blocked copying.');
     }
   };
 
@@ -62,24 +60,19 @@ export default function ShareProfileCard({ data, onSaveProfile, onNotify }) {
       </div>
       {!username && <span className={`text-[14px] ${MUTED}`}>Add a username in the General section to get a link.</span>}
       {username && on && (
-        <>
-          <span className="flex min-w-0 items-center gap-2 rounded-[10px] border border-[#D5DEFF] bg-[#F4F6FE] px-3 py-2 text-[13.5px]">
-            <Link2 aria-hidden="true" className="size-4 shrink-0 text-[#0167F6]" />
-            <span className={`truncate ${INK}`}>{url}</span>
-          </span>
-          <span className="flex flex-wrap gap-2">
-            <button type="button" onClick={copy} className={`${SECONDARY} ${SMALL}`}>
-              {copied ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}
-              {copied ? 'Copied' : 'Copy link'}
-            </button>
-            <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer" className={`${SECONDARY} ${SMALL}`}>
-              <Share2 aria-hidden="true" className="size-4" /> LinkedIn
-            </a>
-            <a href={url} target="_blank" rel="noopener noreferrer" className={`${LINK} inline-flex items-center gap-1 self-center text-[14px]`}>
-              Open <ExternalLink aria-hidden="true" className="size-3.5" />
-            </a>
-          </span>
-        </>
+        <div className="flex min-w-0 items-center gap-2 rounded-[10px] border border-[#D5DEFF] bg-[#F4F6FE] py-1.5 pl-3 pr-1.5 text-[13.5px]">
+          <Link2 aria-hidden="true" className="size-4 shrink-0 text-[#0167F6]" />
+          <span className={`min-w-0 flex-1 select-all truncate ${INK}`}>{url}</span>
+          <button
+            type="button"
+            onClick={copy}
+            title={copied ? 'Copied' : 'Copy profile link'}
+            aria-label={copied ? 'Copied' : 'Copy profile link'}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-[7px] border border-[#D5DEFF] bg-white text-[#0167F6] hover:bg-[#E8EEFF] transition-colors cursor-pointer"
+          >
+            {copied ? <Check aria-hidden="true" className="size-3.5 text-[#0F7A55]" /> : <Copy aria-hidden="true" className="size-3.5" />}
+          </button>
+        </div>
       )}
       {error && <span role="alert" className="text-[13px] text-[#B42318]">{error}</span>}
     </section>

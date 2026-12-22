@@ -3,7 +3,11 @@
 // that don't belong in the field can't be typed or pasted, and through an `*Error`
 // function on save, which returns '' when the value is fine or a plain sentence.
 import { hasSkillMcq } from '../../../constants';
+import { CANDIDATE_URL } from '../../../config';
 import { DATE_MAX, DATE_MIN, DOB_MIN, isDateInRange, toDateInputValue, todayInputValue } from '../../../utils/dateInput';
+
+/** The address of a student's shareable profile (public page PublicProfilePage). */
+export const publicProfileUrl = (username) => `${CANDIDATE_URL || window.location.origin}/u/${encodeURIComponent(username)}`;
 
 export const LIMITS = {
   name: 50,

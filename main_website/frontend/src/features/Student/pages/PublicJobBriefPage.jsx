@@ -35,7 +35,7 @@ function JobView({ job }) {
     ['Duration', job.opportunityType === 'INTERNSHIP' ? job.duration : ''],
     ['Joining', job.joiningMonth],
     ['Applications close', closesText(job)],
-    ['Last verified active', postedText(job.verifiedAt)] // posting date or the recruiter's last visit, whichever is later
+    ['Recruiter active', postedText(job.verifiedAt)] // posting date, confirmation, or recruiter's last visit, whichever is later
   ].filter(([, value]) => value);
   const tasks = lines(job.roleResponsibilities);
   const rounds = Array.isArray(job.selectionProcess) ? job.selectionProcess : [];

@@ -127,10 +127,6 @@ export default function MentorsPage({ token, onNotify }) {
         {/* Page Header */}
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8EEFF] text-[#0B3FA8] text-xs font-bold mb-2">
-              <Users className="w-3.5 h-3.5 text-[#0167F6]" />
-              <span>Verified Industry Mentors</span>
-            </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A]">Find &amp; Connect with a Mentor</h1>
             <p className="text-sm text-[#475569] mt-1">
               Browse verified professionals, review their education, experience &amp; certifications, and request 1:1 mentorship.

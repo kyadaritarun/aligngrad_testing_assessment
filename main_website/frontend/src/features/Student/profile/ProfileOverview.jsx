@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Award, BadgeCheck, Briefcase, Building2, CheckCircle2, Code2, Download, ExternalLink, FileText, FolderGit2, GraduationCap, Lock, Pencil, Play, Plus, Sparkles, Star, Trophy, Video } from 'lucide-react';
-import { cityName, eduLevelLabel, experienceTypeLabel, fullDate, initialOf, lines, monthRange, monthYear, parseHighSchool, skillHasTest, workModeLabel, workTypeLabel, yearRange } from './profileRules';
+import { Award, BadgeCheck, Briefcase, Building2, Check, CheckCircle2, Code2, Download, ExternalLink, FileText, FolderGit2, GraduationCap, Lock, Pencil, Play, Plus, Share2, Sparkles, Star, Trophy, Video } from 'lucide-react';
+import { cityName, eduLevelLabel, experienceTypeLabel, fullDate, initialOf, lines, monthRange, monthYear, parseHighSchool, publicProfileUrl, skillHasTest, workModeLabel, workTypeLabel, yearRange } from './profileRules';
 import { PLATFORM_UNLOCK_PERCENT } from '../../../utils/profileCompleteness';
 import { BODY, CARD, GRADIENT, GRADIENT_X, HEADING_FONT, INK, MUTED, PAGE, PRIMARY, SECONDARY, SMALL, SOFT, TONES } from './profileTheme';
 import SectionBar from './SectionBar';
@@ -153,6 +153,8 @@ const ORDER = ['about', 'skills', 'projects', 'education', 'experience', 'certif
 export default function ProfileOverview({ data, user, sectionItems, scrollTarget, completion, generalDone, videoDone, unlocked, isPremium, techSkills, generatingPdf, onAction, onEditItem, onPlayVideo, onDownloadResume, onSaveProfile, onNotify }) {
   const [showAllTodo, setShowAllTodo] = useState(false);
   const [active, setActive] = useState('about');
+  const [sharing, setSharing] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const barRef = useRef(null);
   const sectionRefs = useRef({});
   // After a click, keep that name highlighted until the smooth scroll has finished
@@ -598,6 +600,58 @@ export default function ProfileOverview({ data, user, sectionItems, scrollTarget
     )
   };
 
+  const handleShareProfile = async () => {
+    const username = String(data?.username || '').trim();
+    if (!username) {
+      onNotify?.('Add a username in the General section first to share your profile.', 'info');
+      onAction?.('edit');
+      return;
+    }
+
+    setSharing(true);
+    try {
+      let enabledNow = false;
+      if (!data?.publicProfile && onSaveProfile) {
+        const res = await onSaveProfile({ publicProfile: true });
+        if (!res?.ok) {
+          onNotify?.(res?.error || 'Could not enable profile sharing.', 'error');
+          return;
+        }
+        enabledNow = true;
+      }
+
+      const url = publicProfileUrl(username);
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: `${data?.name || 'AlignGrad'} — Verified Profile`,
+            url
+          });
+          if (enabledNow) onNotify?.('Your shareable profile is now on.', 'success');
+          return;
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        setShareCopied(true);
+        setTimeout(() => setShareCopied(false), 2500);
+        onNotify?.(
+          enabledNow ? 'Your shareable profile is on and its link has been copied!' : 'Profile link copied — ready to share!',
+          'success'
+        );
+      } else {
+        window.prompt('Copy your profile link:', url);
+      }
+    } catch {
+      onNotify?.('Could not copy your profile link.', 'error');
+    } finally {
+      setSharing(false);
+    }
+  };
+
   return (
     <div className={PAGE}>
       <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-5">
@@ -608,10 +662,18 @@ export default function ProfileOverview({ data, user, sectionItems, scrollTarget
             </h1>
             <p className={`m-0 text-[15.5px] ${MUTED}`}>Recruiters see this, with your skill scores, when you apply.</p>
           </div>
-          <button type="button" onClick={onDownloadResume} disabled={generatingPdf} className={`${SECONDARY} h-11 px-4`}>
-            {generatingPdf ? <Spinner /> : <Download aria-hidden="true" className="size-[18px]" />}
-            {generatingPdf ? 'Preparing PDF…' : 'Download resume'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onSaveProfile && (
+              <button type="button" onClick={handleShareProfile} disabled={sharing} className={`${SECONDARY} h-11 px-4`}>
+                {sharing ? <Spinner /> : shareCopied ? <Check aria-hidden="true" className="size-[18px] text-[#0F7A55]" /> : <Share2 aria-hidden="true" className="size-[18px]" />}
+                {sharing ? 'Sharing…' : shareCopied ? 'Link copied' : 'Share'}
+              </button>
+            )}
+            <button type="button" onClick={onDownloadResume} disabled={generatingPdf} className={`${SECONDARY} h-11 px-4`}>
+              {generatingPdf ? <Spinner /> : <Download aria-hidden="true" className="size-[18px]" />}
+              {generatingPdf ? 'Preparing PDF…' : 'Download resume'}
+            </button>
+          </div>
         </header>
 
         {!unlocked && (

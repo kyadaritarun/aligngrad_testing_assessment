@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BadgeCheck, CheckCircle2, Download, GraduationCap, Lock, Plus, Share2 } from 'lucide-react';
+import { CheckCircle2, Download, GraduationCap, Lock, Plus, Share2 } from 'lucide-react';
 import { BODY, CARD, GRADIENT, HEADING_FONT, INK, MUTED, PRIMARY, SECONDARY, SMALL, SOFT } from '../profile/profileTheme';
 import { ConfirmDialog } from '../profile/ui';
 import { downloadJobBrief } from './jobBriefPdf';
@@ -55,7 +55,7 @@ export default function JobDetail({ job, profile, onOpenApply, onTakeTest, onAdd
     ['Experience', job.desiredExperience],
     ['Education', job.preferredEducation],
     ['Applications close', closesText(job)],
-    ['Last verified active', postedText(job.verifiedAt)] // posting date or the recruiter's last visit, whichever is later
+    ['Recruiter active', postedText(job.verifiedAt)] // posting date, confirmation, or recruiter's last visit, whichever is later
   ].filter(([, value]) => value);
   const tasks = lines(job.roleResponsibilities);
   const rounds = Array.isArray(job.selectionProcess) ? job.selectionProcess : [];
@@ -112,11 +112,6 @@ export default function JobDetail({ job, profile, onOpenApply, onTakeTest, onAdd
               ) : (
                 <span className="font-semibold">{company}</span>
               ))}
-            {job.company?.verified && (
-              <span title="Verified company: AlignGrad checked this company’s registration documents." className="ml-1.5 inline-flex items-center gap-0.5 align-middle font-semibold text-[#0167F6]">
-                <BadgeCheck aria-hidden="true" className="size-4" /> Verified
-              </span>
-            )}
             {placeText(job) && ` · ${placeText(job)}`}
           </span>
           {chips.length > 0 && (

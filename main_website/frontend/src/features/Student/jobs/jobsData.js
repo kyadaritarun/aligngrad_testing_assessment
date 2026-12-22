@@ -29,15 +29,15 @@ export function postedText(value, now = new Date()) {
 }
 
 /**
- * "Verified active today" / "… yesterday" / "… 3 days ago" / "… 2 weeks ago" / "… on 2 Oct": when the
- * job was last confirmed live (the server's verifiedAt: the later of the posting date and the
- * recruiter's last visit to AlignGrad). '' when unknown.
+ * "Recruiter active today" / "… yesterday" / "… 3 days ago" / "… 2 weeks ago" / "… on 2 Oct": when the
+ * job or its recruiter was last confirmed active (the server's verifiedAt: the latest of the posting
+ * date, confirmation click, and the recruiter's last visit to AlignGrad). '' when unknown.
  */
 export function verifiedText(value, now = new Date()) {
   const when = postedText(value, now);
   if (!when) return '';
-  if (when === 'Today' || when === 'Yesterday') return `Verified active ${when.toLowerCase()}`;
-  return when.endsWith('ago') ? `Verified active ${when}` : `Verified active on ${when}`;
+  if (when === 'Today' || when === 'Yesterday') return `Recruiter active ${when.toLowerCase()}`;
+  return when.endsWith('ago') ? `Recruiter active ${when}` : `Recruiter active on ${when}`;
 }
 
 /** Last day the job takes applications (posted date + active days). */
