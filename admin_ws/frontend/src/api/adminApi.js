@@ -145,6 +145,11 @@ export const adminApi = {
   reviewAffiliateWithdrawal: (id, payload) =>
     strict(patchJson(`/affiliates/withdrawals/${encodeURIComponent(id)}/review`, payload)),
 
+  // Mentor Verification Queue
+  getMentors: () => strict(getJson('/mentors')),
+  reviewMentorVerification: (mentorId, decision, reason) =>
+    strict(patchJson(`/mentors/${encodeURIComponent(mentorId)}/verification`, { decision, reason })),
+
   // Course & Lecture Video Management
   getCourses: () => getJson('/courses'),
   getCourse: (id) => getJson(`/courses/${id}`),

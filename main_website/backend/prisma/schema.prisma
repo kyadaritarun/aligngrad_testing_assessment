@@ -50,6 +50,7 @@ model User {
   pendingPasswordHash   String?
   pendingReferralCode   String?
   pendingAffiliateCode  String?
+  pendingMentorProfile  Json?
 
   // Subscription, Payments & Referral Wallet (in paise: 100 = ₹1)
   plan            String               @default("FREE")
@@ -66,6 +67,10 @@ model User {
   referralReceived     Referral?             @relation("ReferralReceived")
   walletTransactions   WalletTransaction[]
   affiliateAttribution AffiliateAttribution?
+  mentorProfile              MentorProfile?
+  mentorshipRequestsSent     MentorshipRequest[] @relation("StudentMentorshipRequests")
+  mentorshipRequestsReceived MentorshipRequest[] @relation("MentorMentorshipRequests")
+  notifications              Notification[]
 }
 
 model Profile {
@@ -936,6 +941,78 @@ model VisitorAttribution {
   updatedAt     DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
   @@index([expiresAt])
+}
+
+// --- Mentor Role, Mentorship Directory & Persistent Notifications ---
+
+model MentorProfile {
+  id                 String    @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  userId             String    @unique
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  phone              String?
+  location           String?
+  headline           String?
+  avatarUrl          String?
+  profession         String
+  organization       String?
+  experienceYears    Int       @default(0)
+  // [{ degree, fieldOfStudy, institution, startYear, endYear }]
+  education          Json      @default("[]")
+  mentorshipTopics   String[]  @default([])
+  mentorshipBio      String    @default("")
+  sessionFormat      String    @default("1:1 Online")
+  targetAudience     String[]  @default([])
+  // [{ title, issuer, year, credentialId, credentialUrl, attachmentUrl }]
+  certifications     Json      @default("[]")
+  skills             String[]  @default([])
+  languages          String[]  @default(["English"])
+  linkedinUrl        String?
+  portfolioUrl       String?
+  maxMentees         Int       @default(5)
+  acceptingRequests  Boolean   @default(true)
+  // "PENDING" | "APPROVED" | "REJECTED"
+  verificationStatus String    @default("PENDING")
+  verificationNote   String?
+  reviewedAt         DateTime? @db.Timestamptz(3)
+  reviewedByAdmin    String?
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([verificationStatus, acceptingRequests])
+}
+
+model MentorshipRequest {
+  id                 String    @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  studentUserId      String
+  student            User      @relation("StudentMentorshipRequests", fields: [studentUserId], references: [id], onDelete: Cascade)
+  mentorUserId       String
+  mentor             User      @relation("MentorMentorshipRequests", fields: [mentorUserId], references: [id], onDelete: Cascade)
+  topic              String
+  message            String
+  // "PENDING" | "ACCEPTED" | "DECLINED" | "WITHDRAWN" | "COMPLETED"
+  status             String    @default("PENDING")
+  mentorResponseNote String?
+  respondedAt        DateTime? @db.Timestamptz(3)
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([mentorUserId, status, createdAt])
+  @@index([studentUserId, status, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  metadata  Json      @default("{}")
+  readAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, readAt, createdAt])
 }
 
 // ---------------------------------------------------------------------------

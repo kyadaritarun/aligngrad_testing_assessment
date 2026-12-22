@@ -136,6 +136,9 @@ const mockClient = {
   affiliateCommission: simpleTable('affiliateCommissions', { unique: [['paymentTransactionId']] }),
   affiliateWithdrawal: simpleTable('affiliateWithdrawals'),
   visitorAttribution: simpleTable('visitorAttributions', { unique: [['visitorIdHash']] }),
+  mentorProfile: simpleTable('mentorProfiles', { unique: [['userId']] }),
+  mentorshipRequest: simpleTable('mentorshipRequests'),
+  notification: simpleTable('notifications'),
   // Interactive and array transactions. The mock runs on one event loop, so the
   // callback simply gets the mock client (no rollback).
   $transaction: async (arg) => (typeof arg === 'function' ? arg(mockClient) : Promise.all(arg)),

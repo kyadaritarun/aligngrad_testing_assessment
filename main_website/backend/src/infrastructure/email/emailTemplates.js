@@ -9,6 +9,7 @@
  */
 function resolvePortalLabel(role) {
   if (role === 'AFFILIATE') return 'Affiliate Partner Portal';
+  if (role === 'MENTOR') return 'Mentor Portal';
   if (role === 'RECRUITER') return 'Recruiter Portal';
   return 'Candidate Workspace';
 }

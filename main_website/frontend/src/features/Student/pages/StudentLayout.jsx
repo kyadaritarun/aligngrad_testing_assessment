@@ -15,7 +15,8 @@ import {
   LayoutDashboard,
   LifeBuoy,
   Gift,
-  Target
+  Target,
+  Users
 } from 'lucide-react';
 import { apiFetch, userMessage } from '../../../services/apiClient';
 import { generateResumePdf } from '../../../services/resumePdf';
@@ -46,6 +47,7 @@ const SupportPage = lazyPage(() => import('../../Support/SupportPage'));
 const ReferralPage = lazyPage(() => import('../referrals/ReferralPage'));
 const GigsPage = lazyPage(() => import('../gigs/GigsPage'));
 const CareerGoalPage = lazyPage(() => import('../careerGoal/CareerGoalPage'));
+const MentorsPage = lazyPage(() => import('../mentors/MentorsPage'));
 
 
 // `activeTab` comes from the address (app/tabRoutes.js); `setActiveTab(tab, { replace })` changes it.
@@ -455,6 +457,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
     { id: 'progress', icon: ClipboardList, label: 'Your Job Progress', locked: !isComplete },
     { id: 'courses', icon: GraduationCap, label: 'Courses', locked: !isComplete },
     { id: 'gigs', icon: Zap, label: 'Gigs Marketplace', locked: !isComplete },
+    { id: 'mentors', icon: Users, label: 'Find Mentors', locked: false },
     { id: 'referrals', icon: Gift, label: 'Referral bonus', locked: !isComplete },
     { id: 'support', icon: LifeBuoy, label: 'Help & support', locked: false },
   ];
@@ -514,7 +517,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
   const isPremium = isPremiumCandidate(profile, user);
   // The Profile and Home pages paint their own background and padding; <main> must
   // not be a scroll container there so the Profile section bar can stick to the top.
-  const isFullBleedPage = ['profile', 'careerGoal', 'dashboard', 'opportunities', 'progress', 'gigs', 'tests', 'courses', 'referrals', 'support'].includes(activeTab) && !loading;
+  const isFullBleedPage = ['profile', 'careerGoal', 'dashboard', 'opportunities', 'progress', 'gigs', 'tests', 'courses', 'mentors', 'referrals', 'support'].includes(activeTab) && !loading;
 
   // The saved profile as the Profile page reads it (field names as the API uses them).
   const profileData = useMemo(() => ({
@@ -737,6 +740,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
                   <CandidateHome
                     profile={profile}
                     user={user}
+                    token={token}
                     jobs={jobs}
                     applications={applications}
                     techSkills={techSkills}
@@ -856,6 +860,15 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
 
             {activeTab === 'careerGoal' && (
               <CareerGoalPage token={token} onSaved={() => fetchProfileAndJobs({ silent: true })} onTakeTest={openTest} />
+            )}
+
+            {activeTab === 'mentors' && (
+              <MentorsPage
+                token={token}
+                profile={profileData}
+                goToTab={goToTab}
+                onNotify={(message, type = 'success') => setAlertConfig({ message, type })}
+              />
             )}
 
             {activeTab === 'support' && (

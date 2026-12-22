@@ -9,6 +9,7 @@ import AnalyticsPage from '../features/analytics/AnalyticsPage.jsx';
 import CandidatesPage from '../features/candidates/CandidatesPage.jsx';
 import StudentInvitePage from '../features/studentInvites/StudentInvitePage.jsx';
 import CertificateVerificationPage from '../features/certificates/CertificateVerificationPage.jsx';
+import MentorsPage from '../features/mentors/MentorsPage.jsx';
 import AffiliatesPage from '../features/affiliates/AffiliatesPage.jsx';
 import CompaniesPage from '../features/companies/CompaniesPage.jsx';
 import CoursesPage from '../features/courses/CoursesPage.jsx';
@@ -27,6 +28,7 @@ const PAGES = {
   candidates: CandidatesPage,
   studentInvites: StudentInvitePage,
   certificates: CertificateVerificationPage,
+  mentors: MentorsPage,
   affiliates: AffiliatesPage,
   jobs: JobsPage,
   support: SupportPage,

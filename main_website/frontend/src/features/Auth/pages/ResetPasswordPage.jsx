@@ -43,14 +43,18 @@ export default function ResetPasswordPage({ theme = 'light', toggleTheme }) {
 
   const loginPath = role === 'AFFILIATE'
     ? '/affiliate/login'
-    : role === 'RECRUITER'
-      ? '/recruiter/login'
-      : '/candidate/login';
+    : role === 'MENTOR'
+      ? '/mentor/login'
+      : role === 'RECRUITER'
+        ? '/recruiter/login'
+        : '/candidate/login';
   const portalLabel = role === 'AFFILIATE'
     ? 'Affiliate Partner Portal'
-    : role === 'RECRUITER'
-      ? 'Recruiter Portal'
-      : 'Candidate Workspace';
+    : role === 'MENTOR'
+      ? 'Mentor Portal'
+      : role === 'RECRUITER'
+        ? 'Recruiter Portal'
+        : 'Candidate Workspace';
 
   const navigateToLogin = (e) => {
     if (e) e.preventDefault();

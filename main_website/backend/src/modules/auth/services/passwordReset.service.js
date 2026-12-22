@@ -79,6 +79,9 @@ async function requestPasswordReset({ email, role }) {
     if (user.role === 'STUDENT') {
       const profile = await prisma.profile.findUnique({ where: { userId: user.id } });
       if (profile && profile.name) displayName = profile.name;
+    } else if (user.role === 'MENTOR') {
+      const mentor = await prisma.mentorProfile.findUnique({ where: { userId: user.id } });
+      if (mentor && mentor.name) displayName = mentor.name;
     } else {
       const company = await prisma.company.findUnique({ where: { userId: user.id } });
       if (company && company.name) displayName = company.name;

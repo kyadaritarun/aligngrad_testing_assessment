@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
-import { ArrowRight, Award, BadgeCheck, Briefcase, CalendarClock, Check, Clock, Flame, GraduationCap, Layers, Sparkles, UserCheck, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, Award, BadgeCheck, Briefcase, CalendarClock, Check, Clock, Flame, GraduationCap, Layers, Sparkles, UserCheck, Users, XCircle } from 'lucide-react';
+import { fetchMentorsDirectory } from '../../Mentor/mentorApi';
 import { formatShortDate } from '../../../utils/format';
 import { getApplicationStage } from '../../../utils/hiringProgress';
 import { getProfileCompletionDetails } from '../../../utils/profileCompleteness';
@@ -70,8 +71,24 @@ const METRICS = [
  * application funnel. Every number comes from the candidate's jobs, applications
  * and profile.
  */
-export default function CandidateHome({ profile, user, jobs = [], applications = [], techSkills = [], goToTab, onSelectJob, onTakeTest }) {
+export default function CandidateHome({ profile, user, token, jobs = [], applications = [], techSkills = [], goToTab, onSelectJob, onTakeTest }) {
   const firstName = String(profile?.name || user?.name || '').trim().split(/\s+/)[0];
+  const [featuredMentors, setFeaturedMentors] = useState([]);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    let alive = true;
+    fetchMentorsDirectory(token)
+      .then((res) => {
+        if (alive && Array.isArray(res?.mentors)) {
+          setFeaturedMentors(res.mentors.slice(0, 3));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [token]);
 
   const data = useMemo(() => {
     const open = openJobs(jobs);
@@ -465,11 +482,57 @@ export default function CandidateHome({ profile, user, jobs = [], applications =
                   <span className={`text-[15px] font-bold ${INK}`}>Finish your profile</span>
                   <span className={MUTED}>{plural(data.completion.missingItems.length, 'thing')} left to add.</span>
                 </span>
-                <span aria-hidden="true" className={`flex size-8 shrink-0 items-center justify-center rounded-full text-white ${GRADIENT}`}>
+                <span aria-hidden="true" className={`flex size8 shrink-0 items-center justify-center rounded-full text-white ${GRADIENT}`}>
                   <ArrowRight className="size-4" />
                 </span>
               </button>
             )}
+
+            {/* Mentors Widget */}
+            <Card
+              id="mentors-widget"
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <Users aria-hidden="true" className="size-5 text-[#0167F6]" /> Find a mentor
+                </span>
+              }
+              aside={
+                <button type="button" onClick={() => goToTab?.('mentors')} className={LINK_BUTTON}>
+                  Explore
+                </button>
+              }
+            >
+              {featuredMentors.length === 0 ? (
+                <div className="flex flex-col items-start gap-3 px-5 pb-5">
+                  <p className={`m-0 ${BODY}`}>Connect with verified industry mentors aligned to your career goals.</p>
+                  <button type="button" onClick={() => goToTab?.('mentors')} className={`${PRIMARY} ${SMALL}`}>
+                    Browse mentors
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col divide-y divide-[#EEF0F6] border-t border-[#EEF0F6]">
+                  {featuredMentors.map((m) => (
+                    <button
+                      key={m.userId}
+                      type="button"
+                      onClick={() => goToTab?.('mentors')}
+                      className="flex items-center gap-3 px-5 py-3 text-left hover:bg-[#FBFCFF] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0167F6]"
+                    >
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#E8EEFF] text-sm font-bold text-[#0167F6] overflow-hidden border border-[#C7D8FF]">
+                        {m.avatarUrl ? <img src={m.avatarUrl} alt={m.name} className="size-full object-cover" /> : (m.name || 'M').charAt(0)}
+                      </span>
+                      <span className="min-w-0 flex-1 flex flex-col">
+                        <span className={`truncate text-[14.5px] font-bold ${INK}`}>{m.name}</span>
+                        <span className={`truncate text-[12.5px] ${MUTED}`}>
+                          {m.profession} · {m.experienceYears} yrs
+                        </span>
+                      </span>
+                      <ArrowRight className="size-4 shrink-0 text-[#64748B]" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Card>
           </aside>
         </div>
       </div>

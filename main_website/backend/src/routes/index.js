@@ -16,6 +16,7 @@ const internalRoutes = require('../modules/internal/internal.routes');
 const referralRoutes = require('../modules/referrals/referral.routes');
 const affiliateRoutes = require('../modules/affiliates/affiliate.routes');
 const attributionRoutes = require('../modules/attribution/visitorAttribution.routes');
+const mentorRoutes = require('../modules/mentors/mentor.routes');
 
 // Mount domain routes under identical URI namespaces
 router.use('/auth', authRoutes);
@@ -32,5 +33,6 @@ router.use('/internal', internalRoutes); // server-to-server internal APIs (e.g.
 router.use('/referrals', referralRoutes); // public referral link preview
 router.use('/affiliates', affiliateRoutes); // affiliate program signup, dashboard & attribution
 router.use('/attribution', attributionRoutes); // PostgreSQL + HttpOnly cookie tracking for ?aff= & ?ref=
+router.use('/mentors', mentorRoutes); // mentor dashboard, directory, requests & notifications
 
 module.exports = router;

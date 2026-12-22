@@ -50,7 +50,10 @@ const mockDb = {
   affiliateAttributions: [],
   affiliateCommissions: [],
   affiliateWithdrawals: [],
-  visitorAttributions: []
+  visitorAttributions: [],
+  mentorProfiles: [],
+  mentorshipRequests: [],
+  notifications: []
 };
 
 module.exports = { mockDb };

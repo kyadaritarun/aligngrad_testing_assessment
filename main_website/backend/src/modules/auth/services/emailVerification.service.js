@@ -1,13 +1,29 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { prisma } = require('../../../infrastructure/database');
+const { Prisma } = require('@prisma/client');
+const { prisma, isMock } = require('../../../infrastructure/database');
+
+const jsonDbNull = () => (isMock() ? null : Prisma.DbNull);
 const { sendVerificationPinEmail } = require('../../../infrastructure/email');
 const env = require('../../../config/env');
 const rateLimitConfig = require('../../../config/rateLimit.config');
 const { normalizeReferralCode, creditReferralIfEligible } = require('../../referrals/referral.service');
 const { normalizeAffiliateCode } = require('../../affiliates/affiliate.validator');
 const { recordAffiliateAttribution } = require('../../affiliates/affiliate.service');
+const { buildMentorProfileData, initialVerificationStatus } = require('../../mentors/mentor.service');
+
+const ROLE_PORTAL_NAME = {
+  STUDENT: 'Candidate',
+  RECRUITER: 'Recruiter',
+  MENTOR: 'Mentor'
+};
+
+const ROLE_REG_PREFIX = {
+  STUDENT: 'CAN',
+  RECRUITER: 'REC',
+  MENTOR: 'MEN'
+};
 
 const PIN_EXPIRY_MINUTES = env.VERIFICATION_PIN_EXPIRY_MINUTES || 10;
 const PIN_EXPIRY_MS = PIN_EXPIRY_MINUTES * 60 * 1000;
@@ -44,12 +60,13 @@ function hashPin(pin) {
  * @param {string} params.name
  * @returns {Promise<{ success: boolean, message: string, email: string, role: string }>}
  */
-async function initiateVerification({ email, password, role, name, referralCode, affiliateCode }) {
+async function initiateVerification({ email, password, role, name, referralCode, affiliateCode, mentorProfile }) {
   const normalizedEmail = String(email).toLowerCase().trim();
   const requestedRole = String(role).toUpperCase();
   const trimmedName = String(name || '').trim();
   const normalizedRef = requestedRole === 'STUDENT' ? normalizeReferralCode(referralCode) : null;
   const normalizedAff = normalizeAffiliateCode(affiliateCode);
+  const pendingMentorProfile = requestedRole === 'MENTOR' ? buildMentorProfileData(mentorProfile || {}, trimmedName) : null;
 
   // Check if an account already exists
   const existingUser = await prisma.user.findUnique({
@@ -59,8 +76,7 @@ async function initiateVerification({ email, password, role, name, referralCode,
   if (existingUser) {
     // If account exists and is already verified, reject registration
     if (existingUser.emailVerified) {
-      const registeredAs = existingUser.role === 'STUDENT' ? 'Candidate' : 'Recruiter';
-      const attemptingAs = requestedRole === 'STUDENT' ? 'Candidate' : 'Recruiter';
+      const registeredAs = ROLE_PORTAL_NAME[existingUser.role] || 'User';
       if (existingUser.role !== requestedRole) {
         const error = new Error(
           `An account with email '${normalizedEmail}' is already registered as a ${registeredAs}. Please sign in through the ${registeredAs} portal or use a different email.`
@@ -100,7 +116,12 @@ async function initiateVerification({ email, password, role, name, referralCode,
         pendingReferralCode: requestedRole === 'STUDENT'
           ? (normalizedRef || existingUser.pendingReferralCode || null)
           : null,
-        pendingAffiliateCode: normalizedAff || existingUser.pendingAffiliateCode || null
+        pendingAffiliateCode: normalizedAff || existingUser.pendingAffiliateCode || null,
+        ...(requestedRole === 'MENTOR'
+          ? { pendingMentorProfile }
+          : existingUser.pendingMentorProfile != null
+            ? { pendingMentorProfile: jsonDbNull() }
+            : {})
       }
     });
   } else {
@@ -108,7 +129,7 @@ async function initiateVerification({ email, password, role, name, referralCode,
     const count = await prisma.user.count({
       where: { role: requestedRole }
     });
-    const prefix = requestedRole === 'STUDENT' ? 'CAN' : 'REC';
+    const prefix = ROLE_REG_PREFIX[requestedRole] || 'CAN';
     const regNo = `${prefix}${String(count + 1).padStart(3, '0')}`;
 
     user = await prisma.user.create({
@@ -125,7 +146,8 @@ async function initiateVerification({ email, password, role, name, referralCode,
         lastVerificationSent: now,
         pendingName: trimmedName,
         pendingReferralCode: normalizedRef,
-        pendingAffiliateCode: normalizedAff
+        pendingAffiliateCode: normalizedAff,
+        ...(pendingMentorProfile ? { pendingMentorProfile } : {})
       }
     });
   }
@@ -195,7 +217,7 @@ async function verifyPin({ email, pin, role }) {
   }
 
   if (role && user.role !== String(role).toUpperCase()) {
-    const registeredAs = user.role === 'STUDENT' ? 'Candidate' : 'Recruiter';
+    const registeredAs = ROLE_PORTAL_NAME[user.role] || 'User';
     const error = new Error(`Role mismatch. This account was registered for the ${registeredAs} portal.`);
     error.statusCode = 400;
     throw error;
@@ -239,9 +261,10 @@ async function verifyPin({ email, pin, role }) {
     throw error;
   }
 
-  const displayName = user.pendingName || (user.role === 'STUDENT' ? 'Candidate' : 'Recruiter');
+  const displayName = user.pendingName || ROLE_PORTAL_NAME[user.role] || 'Candidate';
   const effectiveReferralCode = user.role === 'STUDENT' ? user.pendingReferralCode : null;
   const effectiveAffiliateCode = user.pendingAffiliateCode || null;
+  const mentorDraft = user.role === 'MENTOR' ? buildMentorProfileData(user.pendingMentorProfile || {}, displayName) : null;
 
   // PIN is correct! Verify account, provision profile/company, and award referral bonuses atomically.
   const updatedUser = await prisma.$transaction(async (tx) => {
@@ -255,7 +278,8 @@ async function verifyPin({ email, pin, role }) {
         verificationResends: 0,
         pendingName: null,
         pendingReferralCode: null,
-        pendingAffiliateCode: null
+        pendingAffiliateCode: null,
+        ...(user.pendingMentorProfile != null ? { pendingMentorProfile: jsonDbNull() } : {})
       }
     });
 
@@ -277,6 +301,17 @@ async function verifyPin({ email, pin, role }) {
           newUserEmail: normalizedEmail,
           newUserRole: user.role,
           referralCode: effectiveReferralCode
+        });
+      }
+    } else if (user.role === 'MENTOR') {
+      const existingMentor = await tx.mentorProfile.findUnique({ where: { userId: user.id } });
+      if (!existingMentor) {
+        await tx.mentorProfile.create({
+          data: {
+            userId: user.id,
+            ...mentorDraft,
+            verificationStatus: initialVerificationStatus()
+          }
         });
       }
     } else {
@@ -395,7 +430,7 @@ async function resendPin({ email, role }) {
     }
   });
 
-  const displayName = user.pendingName || (user.role === 'STUDENT' ? 'Candidate' : 'Recruiter');
+  const displayName = user.pendingName || ROLE_PORTAL_NAME[user.role] || 'Candidate';
 
   let delivery;
   try {

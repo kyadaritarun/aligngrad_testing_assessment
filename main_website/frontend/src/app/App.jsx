@@ -35,6 +35,8 @@ const AffiliateApplyPage = lazyPage(() => import('../features/Affiliate/pages/Af
 const AffiliateAuthPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateAuthPage'));
 const AffiliateDashboardPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateDashboardPage'));
 const AffiliateJoinGatewayPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateJoinGatewayPage'));
+const MentorAuthPage = lazyPage(() => import('../features/Mentor/pages/MentorAuthPage'));
+const MentorLayout = lazyPage(() => import('../features/Mentor/pages/MentorLayout'));
 
 // Help & support has the same address for both roles.
 const SUPPORT_PATH = tabPath('STUDENT', 'support');
@@ -44,7 +46,7 @@ const opensSupport = () => new URLSearchParams(window.location.search).get('open
 
 // Addresses App shows itself (never a signed-in tab).
 const isAppOwnedPath = (path) =>
-  ['/job_brief', '/confirm-job', '/u/', '/reset-password', '/privacy', '/terms', '/affiliate', '/join', CANDIDATE_LANDING_PATH, RECRUITER_LANDING_PATH].some((p) => path.startsWith(p)) ||
+  ['/job_brief', '/confirm-job', '/u/', '/reset-password', '/privacy', '/terms', '/affiliate', '/join', '/mentor', CANDIDATE_LANDING_PATH, RECRUITER_LANDING_PATH].some((p) => path.startsWith(p)) ||
   isUnderPath(path, '/candidate') ||
   isUnderPath(path, '/recruiter') ||
   path === COMMON_LANDING_PATH;
@@ -148,6 +150,7 @@ export default function App() {
       if (
         isUnderPath(path, '/candidate') ||
         isUnderPath(path, '/recruiter') ||
+        isUnderPath(path, '/mentor') ||
         path.startsWith(RECRUITER_LANDING_PATH) ||
         path.startsWith(CANDIDATE_LANDING_PATH)
       ) {
@@ -245,6 +248,20 @@ export default function App() {
   }
   if (currentPath.startsWith('/join')) {
     return <AffiliateJoinGatewayPage theme={theme} toggleTheme={toggleTheme} />;
+  }
+
+  // Dedicated public Mentor Portal auth (sign in / create account)
+  if (!token && isUnderPath(currentPath, '/mentor')) {
+    const initialMode = currentPath.includes('signup') ? 'signup' : 'login';
+    return (
+      <MentorAuthPage
+        setToken={setToken}
+        setUser={setUser}
+        theme={theme}
+        toggleTheme={toggleTheme}
+        initialAuthMode={initialMode}
+      />
+    );
   }
 
   // Standalone public dedicated recruiter landing page with embedded auth (Register Company default for visitors)
@@ -436,6 +453,16 @@ export default function App() {
           onOpenCompanyProfile={handleOpenCompanyProfile}
           autoSelectOpportunity={autoSelectOpportunity}
           setAutoSelectOpportunity={setAutoSelectOpportunity}
+        />
+      ) : user?.role === 'MENTOR' ? (
+        <MentorLayout
+          user={user}
+          token={token}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          handleLogout={handleLogout}
+          theme={theme}
+          toggleTheme={toggleTheme}
         />
       ) : (
         <RecruiterLayout

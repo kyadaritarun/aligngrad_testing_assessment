@@ -135,7 +135,13 @@ const env = {
   LANDING_PORTAL_URL: String(process.env.LANDING_PORTAL_URL || normalizedClientUrl).trim().replace(/\/+$/, ''),
   // Optional parent domain (e.g. .adthentic.ai) so the HttpOnly attribution cookie is shared across subdomains.
   COOKIE_DOMAIN: (process.env.COOKIE_DOMAIN || '').trim(),
-  COOKIE_SECRET: (process.env.COOKIE_SECRET || '').trim()
+  COOKIE_SECRET: (process.env.COOKIE_SECRET || '').trim(),
+  // Mentor Portal configuration (MENTOR_AUTO_APPROVE=true skips admin verification gate if desired)
+  MENTOR_PORTAL_URL: String(process.env.MENTOR_PORTAL_URL || normalizedClientUrl).trim().replace(/\/+$/, ''),
+  MENTOR_AUTO_APPROVE: String(process.env.MENTOR_AUTO_APPROVE || 'false').toLowerCase() === 'true',
+  MENTOR_MAX_ACTIVE_STUDENT_REQUESTS: Number.isNaN(parseInt(process.env.MENTOR_MAX_ACTIVE_STUDENT_REQUESTS, 10))
+    ? 5
+    : Math.max(1, parseInt(process.env.MENTOR_MAX_ACTIVE_STUDENT_REQUESTS, 10))
 };
 
 // Precomputed integer paise values so ledger & Razorpay math stays exact.

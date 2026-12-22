@@ -160,6 +160,7 @@
   --c-surface-container-low: #F8FAFC;
   --c-surface-container-high: #F1F5F9;
   --c-surface-container-highest: #E2E8F0;
+  --c-surface-container-lowest: #FFFFFF;
 
   --c-outline: #CBD5E1;
   --c-outline-variant: #E2E8F0;
@@ -185,6 +186,7 @@
   --c-surface-container-low: #0B0F19;
   --c-surface-container-high: #1E293B;
   --c-surface-container-highest: #334155;
+  --c-surface-container-lowest: #020617;
 
   --c-outline: #475569;
   --c-outline-variant: #334155;
@@ -231,6 +233,7 @@ body.candidate-app .font-sans {
   --color-surface-container-low: var(--c-surface-container-low);
   --color-surface-container-high: var(--c-surface-container-high);
   --color-surface-container-highest: var(--c-surface-container-highest);
+  --color-surface-container-lowest: var(--c-surface-container-lowest);
 
   --color-outline: var(--c-outline);
   --color-outline-variant: var(--c-outline-variant);

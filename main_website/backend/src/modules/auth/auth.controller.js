@@ -8,11 +8,15 @@ const { normalizeReferralCode, creditReferralIfEligible } = require('../referral
 const { normalizeAffiliateCode } = require('../affiliates/affiliate.validator');
 const { recordAffiliateAttribution } = require('../affiliates/affiliate.service');
 const { readVisitorAttribution, clearVisitorAttribution } = require('../attribution/visitorAttribution.service');
+const { buildMentorProfileData, initialVerificationStatus } = require('../mentors/mentor.service');
 const { sendError } = require('../../shared/http/sendError');
 const { googleTokenProblem } = require('./googleToken');
 
+const ROLE_LABELS = { STUDENT: 'Candidate', RECRUITER: 'Recruiter', MENTOR: 'Mentor' };
+const ROLE_REG_DEFAULTS = { STUDENT: 'CAN001', RECRUITER: 'REC001', MENTOR: 'MEN001' };
+
 exports.signup = async (req, res) => {
-  const { email, password, role, name, referralCode, affiliateCode } = req.body;
+  const { email, password, role, name, referralCode, affiliateCode, mentorProfile } = req.body;
   if (!email || !password || !role || !name) {
     return res.status(400).json({ error: 'Please provide all required fields: name, email, password, and role' });
   }
@@ -25,7 +29,8 @@ exports.signup = async (req, res) => {
       role,
       name,
       referralCode: referralCode || cookieAttr.referralCode,
-      affiliateCode: affiliateCode || cookieAttr.affiliateCode
+      affiliateCode: affiliateCode || cookieAttr.affiliateCode,
+      mentorProfile
     });
 
     res.status(200).json({
@@ -90,7 +95,7 @@ exports.login = async (req, res) => {
     // Role check if user attempts to log into wrong portal
     if (role && user.role !== role.toUpperCase()) {
       recordFailedAttempt(normalizedEmail, ip);
-      const registeredAs = user.role === 'STUDENT' ? 'Candidate' : 'Recruiter';
+      const registeredAs = ROLE_LABELS[user.role] || 'User';
       return res.status(403).json({ 
         error: `Access denied. This account is registered as a ${registeredAs}. Please sign in through the ${registeredAs} portal.`,
         expectedPortal: registeredAs
@@ -117,6 +122,9 @@ exports.login = async (req, res) => {
     if (user.role === 'STUDENT') {
       const profile = await prisma.profile.findUnique({ where: { userId: user.id } });
       name = profile ? profile.name : 'Student';
+    } else if (user.role === 'MENTOR') {
+      const mentor = await prisma.mentorProfile.findUnique({ where: { userId: user.id } });
+      name = mentor ? mentor.name : 'Mentor';
     } else {
       const company = await prisma.company.findUnique({ where: { userId: user.id } });
       name = company ? company.name : 'Recruiter';
@@ -140,7 +148,7 @@ exports.login = async (req, res) => {
         email: user.email,
         role: user.role,
         name,
-        regNo: user.regNo || (user.role === 'STUDENT' ? 'CAN001' : 'REC001')
+        regNo: user.regNo || ROLE_REG_DEFAULTS[user.role] || 'CAN001'
       }
     });
   } catch (err) {
@@ -156,7 +164,7 @@ exports.googleAuth = async (req, res) => {
   }
 
   const requestedRole = (role || 'STUDENT').toUpperCase();
-  if (!['STUDENT', 'RECRUITER'].includes(requestedRole)) {
+  if (!['STUDENT', 'RECRUITER', 'MENTOR'].includes(requestedRole)) {
     return res.status(400).json({ error: 'Choose a valid account type.' });
   }
   if (!env.GOOGLE_CLIENT_ID) {
@@ -201,7 +209,7 @@ exports.googleAuth = async (req, res) => {
       const count = await prisma.user.count({
         where: { role: requestedRole }
       });
-      const prefix = requestedRole === 'STUDENT' ? 'CAN' : 'REC';
+      const prefix = requestedRole === 'STUDENT' ? 'CAN' : requestedRole === 'MENTOR' ? 'MEN' : 'REC';
       const regNo = `${prefix}${String(count + 1).padStart(3, '0')}`;
 
       // Hashed dummy password for OAuth user
@@ -236,6 +244,14 @@ exports.googleAuth = async (req, res) => {
               referralCode: cleanIncomingRef
             });
           }
+        } else if (created.role === 'MENTOR') {
+          await tx.mentorProfile.create({
+            data: {
+              userId: created.id,
+              ...buildMentorProfileData({ avatarUrl: picture || '' }, name || 'Mentor'),
+              verificationStatus: initialVerificationStatus()
+            }
+          });
         } else {
           await tx.company.create({
             data: {
@@ -259,7 +275,7 @@ exports.googleAuth = async (req, res) => {
 
     // Role check if existing user attempts to log into the wrong portal
     if (!isNewUser && role && user.role !== role.toUpperCase()) {
-      const registeredAs = user.role === 'STUDENT' ? 'Candidate' : 'Recruiter';
+      const registeredAs = ROLE_LABELS[user.role] || 'User';
       return res.status(403).json({ 
         error: `Your Google account (${normalizedEmail}) is registered as a ${registeredAs}. Please sign in through the ${registeredAs} portal.`,
         expectedPortal: registeredAs
@@ -326,6 +342,9 @@ exports.googleAuth = async (req, res) => {
     if (user.role === 'STUDENT') {
       const profile = await prisma.profile.findUnique({ where: { userId: user.id } });
       displayName = profile ? profile.name : (name || 'Student');
+    } else if (user.role === 'MENTOR') {
+      const mentor = await prisma.mentorProfile.findUnique({ where: { userId: user.id } });
+      displayName = mentor ? mentor.name : (name || 'Mentor');
     } else {
       const company = await prisma.company.findUnique({ where: { userId: user.id } });
       displayName = company ? company.name : (name || 'Recruiter');
@@ -346,7 +365,7 @@ exports.googleAuth = async (req, res) => {
         email: user.email,
         role: user.role,
         name: displayName,
-        regNo: user.regNo || (user.role === 'STUDENT' ? 'CAN001' : 'REC001')
+        regNo: user.regNo || ROLE_REG_DEFAULTS[user.role] || 'CAN001'
       }
     });
   } catch (err) {

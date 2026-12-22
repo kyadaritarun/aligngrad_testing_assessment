@@ -65,6 +65,7 @@ app.use('/api/pricing', authMiddleware, require('./src/modules/pricing').routes)
 app.use('/api/career-roles', authMiddleware, require('./src/modules/careerRoles').routes); // roles for candidates' "Set career goal"
 app.use('/api/certificates', authMiddleware, require('./src/modules/certificates').routes); // student institution certificate verification
 app.use('/api/affiliates', authMiddleware, require('./src/modules/affiliates').routes); // affiliate KYC review and payout withdrawals
+app.use('/api/mentors', authMiddleware, require('./src/modules/mentors').routes); // mentor verification queue
 
 // Error handling
 app.use(errorHandler);

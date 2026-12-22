@@ -64,6 +64,16 @@ function notifyGigChat(message) {
   }
 }
 
+/** Pushes a realtime alert to a signed-in user when a persistent Notification row is created. Never throws. */
+function notifyUserNotification(userId, payload = {}) {
+  if (!io || !userId) return;
+  try {
+    io.to(roomFor(userId)).emit('notification:new', payload);
+  } catch (err) {
+    console.error('[realtime] could not emit notification:', err.message);
+  }
+}
+
 /** Disconnects every socket and stops accepting new ones (graceful shutdown). */
 async function closeRealtime() {
   if (!io) return;
@@ -72,4 +82,4 @@ async function closeRealtime() {
   await new Promise((resolve) => closing.close(() => resolve()));
 }
 
-module.exports = { attachRealtime, closeRealtime, notifyGigChat, roomFor };
+module.exports = { attachRealtime, closeRealtime, notifyGigChat, notifyUserNotification, roomFor };

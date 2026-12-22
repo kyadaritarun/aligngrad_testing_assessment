@@ -14,6 +14,7 @@ const TAB_PATHS = {
     progress: '/applications',
     courses: '/courses',
     gigs: '/gigs',
+    mentors: '/mentors',
     referrals: '/referrals',
     support: '/support'
   },
@@ -27,13 +28,23 @@ const TAB_PATHS = {
     verification: '/company',
     billing: '/billing',
     support: '/support'
+  },
+  MENTOR: {
+    dashboard: '/',
+    requests: '/requests',
+    mentees: '/mentees',
+    profile: '/profile'
   }
 };
 
 // Tabs whose address can carry one more segment (the recruiter's /applications/<jobId>).
 const TABS_WITH_PARAM = ['applications'];
 
-const pathsFor = (role) => (role === 'STUDENT' ? TAB_PATHS.STUDENT : TAB_PATHS.RECRUITER);
+const pathsFor = (role) => {
+  if (role === 'MENTOR') return TAB_PATHS.MENTOR;
+  if (role === 'RECRUITER') return TAB_PATHS.RECRUITER;
+  return TAB_PATHS.STUDENT;
+};
 
 /** True when `path` is `base` itself or below it: /candidate/login is under /candidate, /candidates isn't. */
 export function isUnderPath(path, base) {
