@@ -122,12 +122,26 @@ const env = {
     : Math.max(0, parseInt(process.env.REFERRAL_REFERRER_REWARD_INR, 10)),
   REFERRAL_REFEREE_REWARD_INR: Number.isNaN(parseInt(process.env.REFERRAL_REFEREE_REWARD_INR, 10))
     ? 50
-    : Math.max(0, parseInt(process.env.REFERRAL_REFEREE_REWARD_INR, 10))
+    : Math.max(0, parseInt(process.env.REFERRAL_REFEREE_REWARD_INR, 10)),
+  // Affiliate program defaults: 10% commission on every paid plan purchase, ₹500 minimum withdrawal.
+  AFFILIATE_COMMISSION_PERCENT: Number.isNaN(parseInt(process.env.AFFILIATE_COMMISSION_PERCENT, 10))
+    ? 10
+    : Math.min(100, Math.max(0, parseInt(process.env.AFFILIATE_COMMISSION_PERCENT, 10))),
+  AFFILIATE_MIN_WITHDRAWAL_INR: Number.isNaN(parseInt(process.env.AFFILIATE_MIN_WITHDRAWAL_INR, 10))
+    ? 500
+    : Math.max(1, parseInt(process.env.AFFILIATE_MIN_WITHDRAWAL_INR, 10)),
+  AFFILIATE_FIRST_PURCHASE_ONLY: String(process.env.AFFILIATE_FIRST_PURCHASE_ONLY || 'false').toLowerCase() === 'true',
+  AFFILIATE_JWT_SECRET: (process.env.AFFILIATE_JWT_SECRET || '').trim(),
+  LANDING_PORTAL_URL: String(process.env.LANDING_PORTAL_URL || normalizedClientUrl).trim().replace(/\/+$/, ''),
+  // Optional parent domain (e.g. .adthentic.ai) so the HttpOnly attribution cookie is shared across subdomains.
+  COOKIE_DOMAIN: (process.env.COOKIE_DOMAIN || '').trim(),
+  COOKIE_SECRET: (process.env.COOKIE_SECRET || '').trim()
 };
 
 // Precomputed integer paise values so ledger & Razorpay math stays exact.
 env.REFERRAL_REFERRER_REWARD_PAISE = env.REFERRAL_REFERRER_REWARD_INR * 100;
 env.REFERRAL_REFEREE_REWARD_PAISE = env.REFERRAL_REFEREE_REWARD_INR * 100;
+env.AFFILIATE_MIN_WITHDRAWAL_PAISE = env.AFFILIATE_MIN_WITHDRAWAL_INR * 100;
 
 module.exports = env;
 

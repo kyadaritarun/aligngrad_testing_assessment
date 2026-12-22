@@ -64,6 +64,7 @@ app.use('/api/support', authMiddleware, require('./src/modules/support').routes)
 app.use('/api/pricing', authMiddleware, require('./src/modules/pricing').routes); // packages and coupons (sheet cases 18, 5)
 app.use('/api/career-roles', authMiddleware, require('./src/modules/careerRoles').routes); // roles for candidates' "Set career goal"
 app.use('/api/certificates', authMiddleware, require('./src/modules/certificates').routes); // student institution certificate verification
+app.use('/api/affiliates', authMiddleware, require('./src/modules/affiliates').routes); // affiliate KYC review and payout withdrawals
 
 // Error handling
 app.use(errorHandler);

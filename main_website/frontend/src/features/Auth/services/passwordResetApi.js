@@ -7,12 +7,12 @@ import { apiFetch } from '../../../services/apiClient';
  * @returns {Promise<{ success: boolean, message: string }>}
  */
 export async function sendForgotPasswordRequest(email, role) {
-  const res = await apiFetch('/auth/forgot-password', {
+  const endpoint = role === 'AFFILIATE' ? '/affiliates/forgot-password' : '/auth/forgot-password';
+  const res = await apiFetch(endpoint, {
     method: 'POST',
-    json: {
-      email: email.trim().toLowerCase(),
-      role
-    }
+    json: role === 'AFFILIATE'
+      ? { email: email.trim().toLowerCase() }
+      : { email: email.trim().toLowerCase(), role }
   });
 
   const data = await res.json();
@@ -33,8 +33,9 @@ export async function sendForgotPasswordRequest(email, role) {
  * @param {string} params.confirmPassword
  * @returns {Promise<{ success: boolean, message: string }>}
  */
-export async function submitPasswordReset({ token, password, confirmPassword }) {
-  const res = await apiFetch('/auth/reset-password', {
+export async function submitPasswordReset({ token, password, confirmPassword, role = 'STUDENT' }) {
+  const endpoint = role === 'AFFILIATE' ? '/affiliates/reset-password' : '/auth/reset-password';
+  const res = await apiFetch(endpoint, {
     method: 'POST',
     json: {
       token,

@@ -41,8 +41,16 @@ export default function ResetPasswordPage({ theme = 'light', toggleTheme }) {
     }
   }, []);
 
-  const loginPath = role === 'RECRUITER' ? '/recruiter/login' : '/candidate/login';
-  const portalLabel = role === 'RECRUITER' ? 'Recruiter Portal' : 'Candidate Workspace';
+  const loginPath = role === 'AFFILIATE'
+    ? '/affiliate/login'
+    : role === 'RECRUITER'
+      ? '/recruiter/login'
+      : '/candidate/login';
+  const portalLabel = role === 'AFFILIATE'
+    ? 'Affiliate Partner Portal'
+    : role === 'RECRUITER'
+      ? 'Recruiter Portal'
+      : 'Candidate Workspace';
 
   const navigateToLogin = (e) => {
     if (e) e.preventDefault();
@@ -71,8 +79,9 @@ export default function ResetPasswordPage({ theme = 'light', toggleTheme }) {
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    const minLen = role === 'AFFILIATE' ? 8 : 6;
+    if (password.length < minLen) {
+      setError(`Password must be at least ${minLen} characters long.`);
       return;
     }
 
@@ -92,7 +101,8 @@ export default function ResetPasswordPage({ theme = 'light', toggleTheme }) {
       await submitPasswordReset({
         token,
         password,
-        confirmPassword
+        confirmPassword,
+        role
       });
       setIsSuccess(true);
     } catch (err) {

@@ -45,7 +45,12 @@ const mockDb = {
   supportTickets: [],
   supportMessages: [],
   referrals: [],
-  walletTransactions: []
+  walletTransactions: [],
+  affiliates: [],
+  affiliateAttributions: [],
+  affiliateCommissions: [],
+  affiliateWithdrawals: [],
+  visitorAttributions: []
 };
 
 module.exports = { mockDb };

@@ -6,6 +6,8 @@ const { sendVerificationPinEmail } = require('../../../infrastructure/email');
 const env = require('../../../config/env');
 const rateLimitConfig = require('../../../config/rateLimit.config');
 const { normalizeReferralCode, creditReferralIfEligible } = require('../../referrals/referral.service');
+const { normalizeAffiliateCode } = require('../../affiliates/affiliate.validator');
+const { recordAffiliateAttribution } = require('../../affiliates/affiliate.service');
 
 const PIN_EXPIRY_MINUTES = env.VERIFICATION_PIN_EXPIRY_MINUTES || 10;
 const PIN_EXPIRY_MS = PIN_EXPIRY_MINUTES * 60 * 1000;
@@ -42,11 +44,12 @@ function hashPin(pin) {
  * @param {string} params.name
  * @returns {Promise<{ success: boolean, message: string, email: string, role: string }>}
  */
-async function initiateVerification({ email, password, role, name, referralCode }) {
+async function initiateVerification({ email, password, role, name, referralCode, affiliateCode }) {
   const normalizedEmail = String(email).toLowerCase().trim();
   const requestedRole = String(role).toUpperCase();
   const trimmedName = String(name || '').trim();
   const normalizedRef = requestedRole === 'STUDENT' ? normalizeReferralCode(referralCode) : null;
+  const normalizedAff = normalizeAffiliateCode(affiliateCode);
 
   // Check if an account already exists
   const existingUser = await prisma.user.findUnique({
@@ -96,7 +99,8 @@ async function initiateVerification({ email, password, role, name, referralCode 
         pendingName: trimmedName,
         pendingReferralCode: requestedRole === 'STUDENT'
           ? (normalizedRef || existingUser.pendingReferralCode || null)
-          : null
+          : null,
+        pendingAffiliateCode: normalizedAff || existingUser.pendingAffiliateCode || null
       }
     });
   } else {
@@ -120,7 +124,8 @@ async function initiateVerification({ email, password, role, name, referralCode 
         verificationResends: 0,
         lastVerificationSent: now,
         pendingName: trimmedName,
-        pendingReferralCode: normalizedRef
+        pendingReferralCode: normalizedRef,
+        pendingAffiliateCode: normalizedAff
       }
     });
   }
@@ -236,6 +241,7 @@ async function verifyPin({ email, pin, role }) {
 
   const displayName = user.pendingName || (user.role === 'STUDENT' ? 'Candidate' : 'Recruiter');
   const effectiveReferralCode = user.role === 'STUDENT' ? user.pendingReferralCode : null;
+  const effectiveAffiliateCode = user.pendingAffiliateCode || null;
 
   // PIN is correct! Verify account, provision profile/company, and award referral bonuses atomically.
   const updatedUser = await prisma.$transaction(async (tx) => {
@@ -248,7 +254,8 @@ async function verifyPin({ email, pin, role }) {
         verificationAttempts: 0,
         verificationResends: 0,
         pendingName: null,
-        pendingReferralCode: null
+        pendingReferralCode: null,
+        pendingAffiliateCode: null
       }
     });
 
@@ -283,6 +290,15 @@ async function verifyPin({ email, pin, role }) {
           }
         });
       }
+    }
+
+    if (effectiveAffiliateCode) {
+      await recordAffiliateAttribution(tx, {
+        newUserId: user.id,
+        newUserEmail: normalizedEmail,
+        newUserRole: user.role,
+        affiliateCode: effectiveAffiliateCode
+      });
     }
 
     return verifiedUser;

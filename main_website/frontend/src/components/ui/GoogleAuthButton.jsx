@@ -1,12 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { apiFetch, userMessage } from '../../services/apiClient';
 import { GOOGLE_CLIENT_ID } from '../../config';
-import { getStoredReferralCode } from '../../utils/referralStorage';
+import { readReferralFromUrl } from '../../utils/referralStorage';
+import { readAffiliateFromUrl } from '../../utils/affiliateStorage';
 
-export default function GoogleAuthButton({ role = 'STUDENT', referralCode = null, onSuccess, onError }) {
+export default function GoogleAuthButton({ role = 'STUDENT', referralCode = null, affiliateCode = null, onSuccess, onError }) {
   const buttonRef = useRef(null);
-  const callbacksRef = useRef({ onSuccess, onError, role, referralCode });
-  callbacksRef.current = { onSuccess, onError, role, referralCode };
+  const callbacksRef = useRef({ onSuccess, onError, role, referralCode, affiliateCode });
+  callbacksRef.current = { onSuccess, onError, role, referralCode, affiliateCode };
 
   useEffect(() => {
     const clientId = GOOGLE_CLIENT_ID;
@@ -25,14 +26,16 @@ export default function GoogleAuthButton({ role = 'STUDENT', referralCode = null
       try {
         const activeRole = callbacksRef.current.role;
         const activeRef = activeRole === 'STUDENT'
-          ? (callbacksRef.current.referralCode || getStoredReferralCode())
+          ? (callbacksRef.current.referralCode || readReferralFromUrl())
           : null;
+        const activeAff = callbacksRef.current.affiliateCode || readAffiliateFromUrl();
         const res = await apiFetch('/auth/google', {
           method: 'POST',
           json: {
             credential: response.credential,
             role: activeRole,
-            ...(activeRef ? { referralCode: activeRef } : {})
+            ...(activeRef ? { referralCode: activeRef } : {}),
+            ...(activeAff ? { affiliateCode: activeAff } : {})
           }
         });
         const data = await res.json();

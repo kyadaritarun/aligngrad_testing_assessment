@@ -158,7 +158,13 @@ export default function LandingAuthCard({ auth, config }) {
 
       {/* Google renders its own official button (an iframe that can't be restyled); the slot keeps the design's 54px height. */}
       <div className="flex min-h-[54px] items-center">
-        <GoogleAuthButton role={auth.role} referralCode={auth.referral?.code} onSuccess={auth.google.onSuccess} onError={auth.google.onError} />
+        <GoogleAuthButton
+          role={auth.role}
+          referralCode={auth.referral?.code}
+          affiliateCode={auth.affiliateCode}
+          onSuccess={auth.google.onSuccess}
+          onError={auth.google.onError}
+        />
       </div>
 
       <p className="text-center text-[14px] text-(--ag-mute)">

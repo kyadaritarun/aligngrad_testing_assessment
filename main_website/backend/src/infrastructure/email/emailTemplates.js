@@ -7,8 +7,14 @@
  * @param {number} [params.expireMinutes=10] - Expiration time in minutes
  * @returns {{ subject: string, html: string, text: string }}
  */
+function resolvePortalLabel(role) {
+  if (role === 'AFFILIATE') return 'Affiliate Partner Portal';
+  if (role === 'RECRUITER') return 'Recruiter Portal';
+  return 'Candidate Workspace';
+}
+
 function getPasswordResetTemplate({ name, resetUrl, role, expireMinutes = 10 }) {
-  const portalLabel = role === 'RECRUITER' ? 'Recruiter Portal' : 'Candidate Workspace';
+  const portalLabel = resolvePortalLabel(role);
   const subject = `AlignGrad — Reset Your Password (${portalLabel})`;
 
   const text = `Hello ${name || 'User'},
@@ -125,7 +131,7 @@ The AlignGrad Team`;
  * @returns {{ subject: string, html: string, text: string }}
  */
 function getVerificationPinTemplate({ name, pin, role, expireMinutes = 10 }) {
-  const portalLabel = role === 'RECRUITER' ? 'Recruiter Portal' : 'Candidate Workspace';
+  const portalLabel = resolvePortalLabel(role);
   const subject = `AlignGrad — Your Verification Code (${portalLabel})`;
 
   const text = `Hello ${name || 'User'},

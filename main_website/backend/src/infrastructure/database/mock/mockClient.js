@@ -34,6 +34,12 @@ function mockRowMatches(row, where = {}) {
     if (cond === null) return row[key] === null || row[key] === undefined;
     if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
       if (Array.isArray(cond.in)) return cond.in.includes(row[key]);
+      if ('equals' in cond) {
+        if (cond.mode === 'insensitive') {
+          return String(row[key] ?? '').toLowerCase() === String(cond.equals ?? '').toLowerCase();
+        }
+        return row[key] === cond.equals;
+      }
       if ('not' in cond) return cond.not === null ? row[key] !== null && row[key] !== undefined : row[key] !== cond.not;
       const ops = Object.keys(cond).filter(op => COMPARE[op]);
       if (ops.length) {
@@ -84,11 +90,33 @@ function simpleTable(key, { unique = [] } = {}) {
     update: async ({ where, data }) => {
       const row = rows().find((item) => mockRowMatches(item, where));
       if (!row) throw new Error(`${key} row not found`);
-      return Object.assign(row, data, { updatedAt: new Date() });
+      return applyData(row, data);
+    },
+    updateMany: async ({ where = {}, data = {} } = {}) => {
+      const matched = rows().filter((item) => mockRowMatches(item, where));
+      matched.forEach((item) => applyData(item, data));
+      return { count: matched.length };
     },
     upsert: async ({ where, create, update }) => {
       const row = rows().find((item) => mockRowMatches(item, where));
-      return row ? Object.assign(row, update, { updatedAt: new Date() }) : insert(create);
+      return row ? applyData(row, update) : insert(create);
+    },
+    delete: async ({ where }) => {
+      const idx = rows().findIndex((item) => mockRowMatches(item, where));
+      if (idx === -1) throw new Error(`${key} row not found`);
+      const [removed] = rows().splice(idx, 1);
+      return removed;
+    },
+    deleteMany: async ({ where = {} } = {}) => {
+      const list = rows();
+      let count = 0;
+      for (let i = list.length - 1; i >= 0; i -= 1) {
+        if (mockRowMatches(list[i], where)) {
+          list.splice(i, 1);
+          count += 1;
+        }
+      }
+      return { count };
     }
   };
 }
@@ -103,6 +131,11 @@ const mockClient = {
   profileDownload: simpleTable('profileDownloads', { unique: [['companyId', 'profileId']] }),
   referral: simpleTable('referrals', { unique: [['referredUserId']] }),
   walletTransaction: simpleTable('walletTransactions', { unique: [['userId', 'type', 'referenceId']] }),
+  affiliate: simpleTable('affiliates', { unique: [['email'], ['affiliateCode']] }),
+  affiliateAttribution: simpleTable('affiliateAttributions', { unique: [['referredUserId']] }),
+  affiliateCommission: simpleTable('affiliateCommissions', { unique: [['paymentTransactionId']] }),
+  affiliateWithdrawal: simpleTable('affiliateWithdrawals'),
+  visitorAttribution: simpleTable('visitorAttributions', { unique: [['visitorIdHash']] }),
   // Interactive and array transactions. The mock runs on one event loop, so the
   // callback simply gets the mock client (no rollback).
   $transaction: async (arg) => (typeof arg === 'function' ? arg(mockClient) : Promise.all(arg)),

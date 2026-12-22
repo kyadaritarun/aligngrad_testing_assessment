@@ -49,6 +49,7 @@ model User {
   pendingName           String?
   pendingPasswordHash   String?
   pendingReferralCode   String?
+  pendingAffiliateCode  String?
 
   // Subscription, Payments & Referral Wallet (in paise: 100 = ₹1)
   plan            String               @default("FREE")
@@ -61,9 +62,10 @@ model User {
   profile            Profile?
   company            Company?
   supportTickets     SupportTicket[]
-  referralsMade      Referral[]          @relation("ReferralsMade")
-  referralReceived   Referral?           @relation("ReferralReceived")
-  walletTransactions WalletTransaction[]
+  referralsMade        Referral[]            @relation("ReferralsMade")
+  referralReceived     Referral?             @relation("ReferralReceived")
+  walletTransactions   WalletTransaction[]
+  affiliateAttribution AffiliateAttribution?
 }
 
 model Profile {
@@ -827,6 +829,113 @@ model WalletTransaction {
 
   @@unique([userId, type, referenceId])
   @@index([userId, createdAt])
+}
+
+// --- Affiliate Program ---
+// Approved affiliates share ${LANDING_URL}/join?aff=<code>; when a visitor registers as
+// STUDENT or RECRUITER and purchases any paid plan, commission (AFFILIATE_COMMISSION_PERCENT)
+// is credited into availableBalancePaise. Withdrawals lock funds atomically until admin pays/rejects.
+
+model Affiliate {
+  id                     String                  @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  name                   String
+  email                  String                  @unique
+  passwordHash           String
+  phone                  String
+  address                String
+  resetPasswordToken     String?
+  resetPasswordExpires   DateTime?               @db.Timestamptz(3)
+  resetPasswordAttempts  Int?                    @default(0)
+  resetPasswordWindow    DateTime?               @db.Timestamptz(3)
+  affiliateCode          String?                 @unique
+  // "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED"
+  status                 String                  @default("PENDING")
+  rejectionReason        String?
+  reviewedAt             DateTime?               @db.Timestamptz(3)
+  reviewedByAdmin        String?
+  // Bank & payout details
+  bankAccountHolder      String
+  bankAccountNumber      String
+  bankIfsc               String
+  bankName               String
+  upiId                  String?
+  // KYC & private S3 object keys (never exposed publicly)
+  panNumber              String
+  panDocKey              String
+  aadhaarLast4           String?
+  aadhaarDocKey          String
+  otherDocs              Json                    @default("[]") // AffiliateDoc[]
+  // Ledger balances in integer paise (100 = ₹1)
+  availableBalancePaise  Int                     @default(0)
+  pendingWithdrawalPaise Int                     @default(0)
+  totalEarnedPaise       Int                     @default(0)
+  totalWithdrawnPaise    Int                     @default(0)
+  createdAt              DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                @default(now()) @updatedAt @db.Timestamptz(3)
+  attributions           AffiliateAttribution[]
+  commissions            AffiliateCommission[]
+  withdrawals            AffiliateWithdrawal[]
+
+  @@index([status, createdAt])
+}
+
+model AffiliateAttribution {
+  id             String                @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  affiliateId    String
+  affiliate      Affiliate             @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  referredUserId String                @unique
+  referredUser   User                  @relation(fields: [referredUserId], references: [id], onDelete: Cascade)
+  referredRole   String // "STUDENT" | "RECRUITER"
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+  commissions    AffiliateCommission[]
+
+  @@index([affiliateId, createdAt])
+}
+
+model AffiliateCommission {
+  id                   String               @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  affiliateId          String
+  affiliate            Affiliate            @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  attributionId        String
+  attribution          AffiliateAttribution @relation(fields: [attributionId], references: [id], onDelete: Cascade)
+  referredUserId       String
+  paymentTransactionId String               @unique
+  planType             String
+  planAmountPaise      Int
+  commissionPercent    Int
+  commissionPaise      Int
+  createdAt            DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@index([affiliateId, createdAt])
+}
+
+model AffiliateWithdrawal {
+  id           String    @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  affiliateId  String
+  affiliate    Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  amountPaise  Int
+  // "PENDING" | "PAID" | "REJECTED"
+  status       String    @default("PENDING")
+  bankSnapshot Json // { bankAccountHolder, bankAccountNumber, bankIfsc, bankName, upiId }
+  utrReference String?
+  adminNote    String?
+  requestedAt  DateTime  @default(now()) @db.Timestamptz(3)
+  processedAt  DateTime? @db.Timestamptz(3)
+
+  @@index([status, requestedAt])
+  @@index([affiliateId, requestedAt])
+}
+
+model VisitorAttribution {
+  id            String   @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  visitorIdHash String   @unique
+  affiliateCode String?
+  referralCode  String?
+  expiresAt     DateTime @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([expiresAt])
 }
 
 // ---------------------------------------------------------------------------

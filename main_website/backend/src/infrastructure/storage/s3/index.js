@@ -88,6 +88,15 @@ const uploadBuffer = async (key, buffer, contentType) => {
   return s3Client.send(command);
 };
 
+/** Short-lived private download URL for sensitive objects (e.g. KYC documents). */
+const getSignedReadUrl = async (key, expiresIn = 300) => {
+  if (!bucketName || !region) {
+    throw new Error('[storage] S3_BUCKET_NAME / AWS_REGION are not configured for private file access.');
+  }
+  const command = new GetObjectCommand({ Bucket: bucketName, Key: key });
+  return getSignedUrl(s3Client, command, { expiresIn });
+};
+
 module.exports = {
   s3Client,
   getUploadUrl,
@@ -96,5 +105,6 @@ module.exports = {
   readObjectStart,
   deleteObject,
   getPublicUrl,
-  uploadBuffer
+  uploadBuffer,
+  getSignedReadUrl
 };

@@ -136,6 +136,15 @@ export const adminApi = {
   updateCareerRole: (roleId, changes) => strict(patchJson(`/career-roles/${roleId}`, changes)),
   deleteCareerRole: (roleId) => strict(deleteJson(`/career-roles/${roleId}`)),
 
+  // Affiliate Partner KYC & Payout Management
+  getAffiliates: () => strict(getJson('/affiliates')),
+  getAffiliateDetails: (id) => strict(getJson(`/affiliates/${encodeURIComponent(id)}`)),
+  reviewAffiliate: (id, action, rejectionReason) =>
+    strict(patchJson(`/affiliates/${encodeURIComponent(id)}/review`, { action, rejectionReason })),
+  getAffiliateWithdrawals: () => strict(getJson('/affiliates/withdrawals')),
+  reviewAffiliateWithdrawal: (id, payload) =>
+    strict(patchJson(`/affiliates/withdrawals/${encodeURIComponent(id)}/review`, payload)),
+
   // Course & Lecture Video Management
   getCourses: () => getJson('/courses'),
   getCourse: (id) => getJson(`/courses/${id}`),

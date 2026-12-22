@@ -30,6 +30,11 @@ const RecruiterLandingPage = lazyPage(() => import('../features/RecruiterLanding
 const CommonLandingPage = lazyPage(() => import('../features/CommonLanding/pages/CommonLandingPage'));
 const PrivacyPolicyPage = lazyPage(() => import('../features/legal/pages/PrivacyPolicyPage'));
 const TermsAndConditionsPage = lazyPage(() => import('../features/legal/pages/TermsAndConditionsPage'));
+const AffiliateProgramPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateProgramPage'));
+const AffiliateApplyPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateApplyPage'));
+const AffiliateAuthPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateAuthPage'));
+const AffiliateDashboardPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateDashboardPage'));
+const AffiliateJoinGatewayPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateJoinGatewayPage'));
 
 // Help & support has the same address for both roles.
 const SUPPORT_PATH = tabPath('STUDENT', 'support');
@@ -39,7 +44,7 @@ const opensSupport = () => new URLSearchParams(window.location.search).get('open
 
 // Addresses App shows itself (never a signed-in tab).
 const isAppOwnedPath = (path) =>
-  ['/job_brief', '/confirm-job', '/u/', '/reset-password', '/privacy', '/terms', CANDIDATE_LANDING_PATH, RECRUITER_LANDING_PATH].some((p) => path.startsWith(p)) ||
+  ['/job_brief', '/confirm-job', '/u/', '/reset-password', '/privacy', '/terms', '/affiliate', '/join', CANDIDATE_LANDING_PATH, RECRUITER_LANDING_PATH].some((p) => path.startsWith(p)) ||
   isUnderPath(path, '/candidate') ||
   isUnderPath(path, '/recruiter') ||
   path === COMMON_LANDING_PATH;
@@ -223,6 +228,23 @@ export default function App() {
 
   if (currentPath.startsWith('/terms')) {
     return <TermsAndConditionsPage theme={theme} toggleTheme={toggleTheme} />;
+  }
+
+  // Standalone public Affiliate program & gateway routes
+  if (currentPath === '/affiliate' || currentPath === '/affiliate/') {
+    return <AffiliateProgramPage theme={theme} toggleTheme={toggleTheme} />;
+  }
+  if (currentPath.startsWith('/affiliate/signup')) {
+    return <AffiliateApplyPage theme={theme} toggleTheme={toggleTheme} />;
+  }
+  if (currentPath.startsWith('/affiliate/login')) {
+    return <AffiliateAuthPage theme={theme} toggleTheme={toggleTheme} />;
+  }
+  if (currentPath.startsWith('/affiliate/dashboard')) {
+    return <AffiliateDashboardPage theme={theme} toggleTheme={toggleTheme} />;
+  }
+  if (currentPath.startsWith('/join')) {
+    return <AffiliateJoinGatewayPage theme={theme} toggleTheme={toggleTheme} />;
   }
 
   // Standalone public dedicated recruiter landing page with embedded auth (Register Company default for visitors)

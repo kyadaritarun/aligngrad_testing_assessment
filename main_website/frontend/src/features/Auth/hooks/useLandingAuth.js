@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { apiFetch, userMessage } from '../../../services/apiClient';
 import { isSignedInPagePath } from '../../../app/tabRoutes';
-import { captureReferralFromUrl, clearStoredReferralCode } from '../../../utils/referralStorage';
+import { readReferralFromUrl } from '../../../utils/referralStorage';
+import { readAffiliateFromUrl } from '../../../utils/affiliateStorage';
+import { clearServerAttribution, syncAttributionWithServer } from '../../../services/attributionService';
 import { previewReferralCode } from '../../../services/referralService';
 
 /** Sign-up asks for 8+ characters (the form promises it); the API itself accepts 6+. */
@@ -51,8 +53,24 @@ export default function useLandingAuth({ role, setToken, setUser, initialAuthMod
   const [verificationEmail, setVerificationEmail] = useState('');
   const [isVerificationOpen, setIsVerificationOpen] = useState(false);
   const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
-  const [referralCode, setReferralCode] = useState(() => (role === 'STUDENT' ? captureReferralFromUrl() : null));
+  const [referralCode, setReferralCode] = useState(() => (role === 'STUDENT' ? readReferralFromUrl() : null));
   const [referralPreview, setReferralPreview] = useState(null);
+  const [affiliateCode, setAffiliateCode] = useState(() => readAffiliateFromUrl());
+
+  useEffect(() => {
+    let alive = true;
+    syncAttributionWithServer({
+      affiliateCode: readAffiliateFromUrl(),
+      referralCode: role === 'STUDENT' ? readReferralFromUrl() : null
+    }).then((data) => {
+      if (!alive || !data) return;
+      if (data.affiliateCode) setAffiliateCode(data.affiliateCode);
+      if (role === 'STUDENT' && data.referralCode) setReferralCode(data.referralCode);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [role]);
 
   useEffect(() => {
     if (role !== 'STUDENT' || !referralCode) {
@@ -83,10 +101,11 @@ export default function useLandingAuth({ role, setToken, setUser, initialAuthMod
 
   const completeSignIn = (data) => {
     if (role === 'STUDENT') {
-      clearStoredReferralCode();
       setReferralCode(null);
       setReferralPreview(null);
     }
+    setAffiliateCode(null);
+    clearServerAttribution();
     if (setToken) setToken(data.token);
     if (setUser) setUser(data.user);
     // Signing in on a page's address (/jobs, /support, …) stays there; anything else starts at the dashboard.
@@ -132,7 +151,8 @@ export default function useLandingAuth({ role, setToken, setUser, initialAuthMod
           password,
           role,
           name: fields.name.trim(),
-          ...(role === 'STUDENT' && referralCode ? { referralCode } : {})
+          ...(role === 'STUDENT' && referralCode ? { referralCode } : {}),
+          ...(affiliateCode ? { affiliateCode } : {})
         };
 
     try {
@@ -196,6 +216,7 @@ export default function useLandingAuth({ role, setToken, setUser, initialAuthMod
     switchMode,
     openAuth,
     referral: role === 'STUDENT' ? { code: referralCode, preview: referralPreview } : null,
+    affiliateCode,
     google: { onSuccess: completeSignIn, onError: setError },
     verification: {
       isOpen: isVerificationOpen,

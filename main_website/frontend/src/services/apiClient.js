@@ -72,6 +72,7 @@ export async function apiFetch(path, { token, method = 'GET', json, body, header
   try {
     response = await fetch(`${API_BASE}${normalizedPath}`, {
       method,
+      credentials: 'include',
       headers: finalHeaders,
       ...(finalBody !== undefined ? { body: finalBody } : {})
     });

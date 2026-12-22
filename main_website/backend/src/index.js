@@ -13,7 +13,7 @@ app.set('trust proxy', 1);
 const PORT = env.PORT;
 
 // Browser origins allowed to call the API: CORS_ORIGINS (see config/cors.js).
-app.use(cors({ origin: require('./config/cors').corsOrigin() }));
+app.use(cors({ origin: require('./config/cors').corsOrigin(), credentials: true }));
 // Raw-body parser for the upload proxy (resumes, documents, images). Videos don't come
 // through here: they go straight to S3 (modules/uploads/directUpload.js). The cap is the
 // largest limit among the proxied types (securePut enforces each type's exact limit), and

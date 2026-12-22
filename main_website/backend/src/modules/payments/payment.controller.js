@@ -7,6 +7,7 @@ const { priceWithCoupon, MIN_AMOUNT } = require('./coupons');
 const { companyAllowance } = require('../recruiters/profileAllowance');
 const { studentAllowance } = require('../students/studentAllowance');
 const { recordWalletPlanDebit } = require('../referrals/referral.service');
+const { creditAffiliateCommissionIfEligible } = require('../affiliates/affiliate.service');
 
 const PAYMENTS_NOT_CONFIGURED = 'Payments are not configured on the server. Please contact support.';
 
@@ -374,6 +375,13 @@ exports.verifyPayment = async (req, res) => {
           couponId: transaction.couponId,
           discount: transaction.discount,
           now
+        });
+
+        await creditAffiliateCommissionIfEligible(tx, {
+          userId: req.user.id,
+          paymentTransactionId: transaction.id,
+          planType: transaction.planType,
+          paidAmountPaise: transaction.amount
         });
         return true;
       });

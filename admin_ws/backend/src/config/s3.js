@@ -1,4 +1,5 @@
-const { S3Client } = require('@aws-sdk/client-s3');
+const { S3Client, GetObjectCommand } = require('@aws-sdk/client-s3');
+const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const env = require('./env');
 
 // S3 configuration helpers for the Admin Portal. Centralizes reading the AWS
@@ -34,4 +35,17 @@ function getS3FileUrl(key, bucket = env.S3_BUCKET_NAME, region = env.AWS_REGION)
   return `https://${bucket}.s3.${region}.amazonaws.com/${cleanKey}`;
 }
 
-module.exports = { getS3Settings, createS3Client, getS3FileUrl };
+// Generates a temporary signed URL for private S3 objects (e.g. Affiliate KYC docs)
+async function getPresignedGetUrl(key, expiresInSeconds = 600) {
+  if (!key) return '';
+  const settings = getS3Settings();
+  if (!settings.bucketName || !settings.accessKeyId || !settings.secretAccessKey || !settings.region) {
+    return '';
+  }
+  const cleanKey = String(key).startsWith('/') ? String(key).slice(1) : String(key);
+  const client = createS3Client(settings);
+  const command = new GetObjectCommand({ Bucket: settings.bucketName, Key: cleanKey });
+  return getSignedUrl(client, command, { expiresIn: expiresInSeconds });
+}
+
+module.exports = { getS3Settings, createS3Client, getS3FileUrl, getPresignedGetUrl };

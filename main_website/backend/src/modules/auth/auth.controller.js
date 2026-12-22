@@ -5,22 +5,27 @@ const { recordFailedAttempt, resetFailedAttempts, lockSignupCode } = require('..
 const env = require('../../config/env');
 const { passwordResetService, emailVerificationService } = require('./services');
 const { normalizeReferralCode, creditReferralIfEligible } = require('../referrals/referral.service');
+const { normalizeAffiliateCode } = require('../affiliates/affiliate.validator');
+const { recordAffiliateAttribution } = require('../affiliates/affiliate.service');
+const { readVisitorAttribution, clearVisitorAttribution } = require('../attribution/visitorAttribution.service');
 const { sendError } = require('../../shared/http/sendError');
 const { googleTokenProblem } = require('./googleToken');
 
 exports.signup = async (req, res) => {
-  const { email, password, role, name, referralCode } = req.body;
+  const { email, password, role, name, referralCode, affiliateCode } = req.body;
   if (!email || !password || !role || !name) {
     return res.status(400).json({ error: 'Please provide all required fields: name, email, password, and role' });
   }
 
   try {
+    const cookieAttr = (!referralCode || !affiliateCode) ? await readVisitorAttribution(req) : {};
     const result = await emailVerificationService.initiateVerification({
       email,
       password,
       role,
       name,
-      referralCode
+      referralCode: referralCode || cookieAttr.referralCode,
+      affiliateCode: affiliateCode || cookieAttr.affiliateCode
     });
 
     res.status(200).json({
@@ -40,6 +45,7 @@ exports.verifyPin = async (req, res) => {
   const { email, pin, role } = req.body;
   try {
     const result = await emailVerificationService.verifyPin({ email, pin, role });
+    await clearVisitorAttribution(req, res);
     res.status(200).json(result);
   } catch (err) {
     if (err.lockSignup) lockSignupCode(email);
@@ -125,6 +131,8 @@ exports.login = async (req, res) => {
       { expiresIn: '24h' }
     );
 
+    await clearVisitorAttribution(req, res);
+
     res.json({
       token,
       user: {
@@ -179,7 +187,11 @@ exports.googleAuth = async (req, res) => {
     }
 
     const normalizedEmail = String(email).toLowerCase().trim();
-    const cleanIncomingRef = requestedRole === 'STUDENT' ? normalizeReferralCode(req.body.referralCode) : null;
+    const incomingRef = requestedRole === 'STUDENT' ? normalizeReferralCode(req.body.referralCode) : null;
+    const incomingAff = normalizeAffiliateCode(req.body.affiliateCode);
+    const cookieAttr = (!incomingRef || !incomingAff) ? await readVisitorAttribution(req) : {};
+    const cleanIncomingRef = incomingRef || (requestedRole === 'STUDENT' ? normalizeReferralCode(cookieAttr.referralCode) : null);
+    const cleanIncomingAff = incomingAff || normalizeAffiliateCode(cookieAttr.affiliateCode);
     let user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     let isNewUser = false;
 
@@ -233,6 +245,14 @@ exports.googleAuth = async (req, res) => {
             }
           });
         }
+        if (cleanIncomingAff) {
+          await recordAffiliateAttribution(tx, {
+            newUserId: created.id,
+            newUserEmail: normalizedEmail,
+            newUserRole: created.role,
+            affiliateCode: cleanIncomingAff
+          });
+        }
         return created;
       });
     }
@@ -250,6 +270,7 @@ exports.googleAuth = async (req, res) => {
       const effectiveRef = user.role === 'STUDENT'
         ? (user.pendingReferralCode || cleanIncomingRef)
         : null;
+      const effectiveAff = user.pendingAffiliateCode || cleanIncomingAff;
       const displayName = user.pendingName || name || (user.role === 'STUDENT' ? 'Candidate' : 'Recruiter Company');
 
       user = await prisma.$transaction(async (tx) => {
@@ -262,7 +283,8 @@ exports.googleAuth = async (req, res) => {
             verificationAttempts: 0,
             verificationResends: 0,
             pendingName: null,
-            pendingReferralCode: null
+            pendingReferralCode: null,
+            pendingAffiliateCode: null
           }
         });
 
@@ -288,6 +310,14 @@ exports.googleAuth = async (req, res) => {
             });
           }
         }
+        if (effectiveAff) {
+          await recordAffiliateAttribution(tx, {
+            newUserId: verified.id,
+            newUserEmail: normalizedEmail,
+            newUserRole: verified.role,
+            affiliateCode: effectiveAff
+          });
+        }
         return verified;
       });
     }
@@ -306,6 +336,8 @@ exports.googleAuth = async (req, res) => {
       env.JWT_SECRET,
       { expiresIn: '24h' }
     );
+
+    await clearVisitorAttribution(req, res);
 
     res.json({
       token,
