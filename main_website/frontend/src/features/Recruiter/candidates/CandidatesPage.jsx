@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, Video, X } from 'lucide-react';
+import { Download, Loader2, Video, X } from 'lucide-react';
 import ResumePdfTemplate from '../../../components/ResumePdfTemplate';
 import { openResumePdfInNewTab } from '../../../services/resumePdf';
 import { openCandidateResume } from '../components/openCandidateResume';
@@ -72,7 +72,7 @@ export default function CandidatesPage({ jobs, token, setAlertConfig }) {
   const request = useMemo(() => ({ ...filter.request, pageSize: PAGE_SIZE }), [filter.request]);
   const search = useCandidateSearch(token, request);
 
-  // "Download for Excel" (sheet case 16): the server builds a CSV of up to 500 candidates matching
+  // "Export to Excel" (sheet case 16): the server builds a CSV of up to 500 candidates matching
   // these filters, without contact details, and counts new ones against the plan's downloads.
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState('');
@@ -167,12 +167,39 @@ export default function CandidatesPage({ jobs, token, setAlertConfig }) {
   return (
     <div className={ACCOUNT_PAGE}>
       <div className="mx-auto flex max-w-[1280px] flex-col gap-5">
-        <header className="flex flex-col gap-1">
-          <h1 className={PAGE_TITLE}>
-            <span className="font-bold">Candidates</span>
-          </h1>
-          <p className={`m-0 text-[15px] ${MUTED}`}>Candidates on AlignGrad. Pick one of your jobs to see who already meets its bars.</p>
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <h1 className={PAGE_TITLE}>
+              <span className="font-bold">Candidates</span>
+            </h1>
+            <p className={`m-0 text-[15px] ${MUTED}`}>Candidates on AlignGrad. Pick one of your jobs to see who already meets its bars.</p>
+          </div>
+          <div className="flex flex-col items-start gap-1 sm:items-end">
+            <button
+              type="button"
+              onClick={download}
+              disabled={downloading || !search.total}
+              className={`${SECONDARY_BUTTON} h-10 px-4 text-[14px]`}
+              title="Up to 500 candidates matching these filters, without contact details."
+            >
+              <Download className="size-4" aria-hidden="true" />
+              {downloading ? 'Preparing…' : 'Export to Excel'}
+            </button>
+            <span className={`text-[12px] ${MUTED}`}>Max 500 · No contact details</span>
+          </div>
         </header>
+
+        {downloadError && (
+          <Notice
+            action={
+              <button type="button" onClick={() => setDownloadError('')} className={`${SECONDARY_BUTTON} h-9 px-3`}>
+                Dismiss
+              </button>
+            }
+          >
+            {downloadError}
+          </Notice>
+        )}
 
         <FiltersCard
           filter={filter}
@@ -258,14 +285,6 @@ export default function CandidatesPage({ jobs, token, setAlertConfig }) {
                 </span>
                 </div>
               )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <button type="button" onClick={download} disabled={downloading || !search.total} className={`${SECONDARY_BUTTON} h-9 px-3 text-[14px]`}>
-                {downloading ? 'Preparing…' : 'Download for Excel'}
-              </button>
-              <span className={`text-[13px] ${MUTED}`}>Up to 500 candidates matching these filters, without contact details.</span>
-              {downloadError && <span role="alert" className="text-[13px] font-medium text-[#B42318]">{downloadError}</span>}
             </div>
 
 

@@ -181,15 +181,26 @@ function createAffiliateController({
           }))
         ),
         db.query(
-          `SELECT att."id", att."referredRole", att."createdAt", u."email",
-                  COALESCE(p."name", c."name", u."email") AS "name"
+          `SELECT att."id", att."referredRole", att."createdAt", u."email", u."regNo",
+                  COALESCE(p."name", c."name", u."email") AS "name",
+                  COALESCE(com."ordersCount", 0)::int AS "ordersCount",
+                  COALESCE(com."totalSpendPaise", 0)::bigint AS "totalSpendPaise",
+                  COALESCE(com."totalCommissionPaise", 0)::bigint AS "totalCommissionPaise"
            FROM "AffiliateAttribution" att
            LEFT JOIN "User" u ON u."id" = att."referredUserId"
            LEFT JOIN "Profile" p ON p."userId" = u."id"
            LEFT JOIN "Company" c ON c."userId" = u."id"
+           LEFT JOIN (
+             SELECT "attributionId",
+                    COUNT(*)::int AS "ordersCount",
+                    COALESCE(SUM("planAmountPaise"), 0)::bigint AS "totalSpendPaise",
+                    COALESCE(SUM("commissionPaise"), 0)::bigint AS "totalCommissionPaise"
+             FROM "AffiliateCommission"
+             GROUP BY "attributionId"
+           ) com ON com."attributionId" = att."id"
            WHERE att."affiliateId" = $1
            ORDER BY att."createdAt" DESC
-           LIMIT 50`,
+           LIMIT 100`,
           [id]
         ),
         db.query(
@@ -455,12 +466,108 @@ function createAffiliateController({
     });
   }
 
+  async function listAffiliateSignups(req, res, next) {
+    try {
+      const db = getDb();
+      const roleFilter = String(req.query.role || 'ALL').toUpperCase();
+      const search = String(req.query.search || '').trim();
+
+      const params = [];
+      const where = [];
+      if (['STUDENT', 'RECRUITER'].includes(roleFilter)) {
+        params.push(roleFilter);
+        where.push(`att."referredRole" = $${params.length}`);
+      }
+      if (search) {
+        params.push(`%${search}%`);
+        where.push(
+          `(COALESCE(p."name", c."name", u."email") ILIKE $${params.length} OR COALESCE(u."email", '') ILIKE $${params.length} OR COALESCE(u."regNo", '') ILIKE $${params.length} OR a."name" ILIKE $${params.length} OR COALESCE(a."affiliateCode", '') ILIKE $${params.length})`
+        );
+      }
+
+      const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      const signupsSql = `
+        SELECT
+          att."id",
+          att."affiliateId",
+          att."referredUserId",
+          att."referredRole",
+          att."createdAt",
+          u."email" AS "referredEmail",
+          u."regNo" AS "referredRegNo",
+          u."plan" AS "referredPlan",
+          COALESCE(p."name", c."name", u."email") AS "referredName",
+          a."name" AS "affiliateName",
+          a."email" AS "affiliateEmail",
+          a."affiliateCode",
+          COALESCE(com."ordersCount", 0)::int AS "ordersCount",
+          COALESCE(com."totalSpendPaise", 0)::bigint AS "totalSpendPaise",
+          COALESCE(com."totalCommissionPaise", 0)::bigint AS "totalCommissionPaise"
+        FROM "AffiliateAttribution" att
+        JOIN "Affiliate" a ON a."id" = att."affiliateId"
+        LEFT JOIN "User" u ON u."id" = att."referredUserId"
+        LEFT JOIN "Profile" p ON p."userId" = u."id"
+        LEFT JOIN "Company" c ON c."userId" = u."id"
+        LEFT JOIN (
+          SELECT
+            "attributionId",
+            COUNT(*)::int AS "ordersCount",
+            COALESCE(SUM("planAmountPaise"), 0)::bigint AS "totalSpendPaise",
+            COALESCE(SUM("commissionPaise"), 0)::bigint AS "totalCommissionPaise"
+          FROM "AffiliateCommission"
+          GROUP BY "attributionId"
+        ) com ON com."attributionId" = att."id"
+        ${whereSql}
+        ORDER BY att."createdAt" DESC
+        LIMIT 500
+      `;
+
+      const summarySql = `
+        SELECT
+          COUNT(*)::int AS "totalSignups",
+          COUNT(*) FILTER (WHERE "referredRole" = 'STUDENT')::int AS "studentSignups",
+          COUNT(*) FILTER (WHERE "referredRole" = 'RECRUITER')::int AS "recruiterSignups",
+          COALESCE((SELECT SUM("planAmountPaise") FROM "AffiliateCommission"), 0)::bigint AS "totalSpendPaise",
+          COALESCE((SELECT SUM("commissionPaise") FROM "AffiliateCommission"), 0)::bigint AS "totalCommissionPaise"
+        FROM "AffiliateAttribution"
+      `;
+
+      const [rowsRes, sumRes] = await Promise.all([
+        db.query(signupsSql, params),
+        db.query(summarySql)
+      ]);
+
+      const sumRow = sumRes.rows[0] || {};
+      const signups = rowsRes.rows.map((r) => ({
+        ...r,
+        ordersCount: Number(r.ordersCount || 0),
+        totalSpendPaise: Number(r.totalSpendPaise || 0),
+        totalCommissionPaise: Number(r.totalCommissionPaise || 0)
+      }));
+
+      return res.json({
+        success: true,
+        signups,
+        summary: {
+          totalSignups: Number(sumRow.totalSignups || 0),
+          studentSignups: Number(sumRow.studentSignups || 0),
+          recruiterSignups: Number(sumRow.recruiterSignups || 0),
+          totalSpendPaise: Number(sumRow.totalSpendPaise || 0),
+          totalCommissionPaise: Number(sumRow.totalCommissionPaise || 0)
+        }
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
   return {
     listAffiliates,
     getAffiliateDetails,
     reviewAffiliate,
     listWithdrawals,
-    reviewWithdrawal
+    reviewWithdrawal,
+    listAffiliateSignups
   };
 }
 

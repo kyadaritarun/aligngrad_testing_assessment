@@ -237,7 +237,7 @@ export default function JobsPage({ jobs = [], loadError, token, goToTab, onViewA
       </div>
 
       {detailsJob && <JobDetailsDrawer job={detailsJob} onClose={() => setDetailsJob(null)} />}
-      {editingJob && <EditJobModal job={editingJob} onClose={() => setEditingJob(null)} onUpdate={handleUpdateJob} />}
+      {editingJob && <EditJobModal job={editingJob} token={token} onClose={() => setEditingJob(null)} onUpdate={handleUpdateJob} />}
 
       {confirm?.kind === 'delete' && (
         <ConfirmDialog title="Delete this job?" tone="danger" confirmLabel="Delete job" busyLabel="Deleting…" busy={busy} onConfirm={runConfirm} onClose={() => setConfirm(null)}>

@@ -85,6 +85,8 @@ function LimitedProfile({ candidate, onClose }) {
 
 export default function CandidateProfileDrawer({ candidate, onClose, job, token }) {
   const recordedCandIdRef = useRef(null);
+  const leftColRef = useRef(null);
+  const [leftStickyTop, setLeftStickyTop] = useState(0);
   const [generatingResume, setGeneratingResume] = useState(false);
   const [sortByRelevance, setSortByRelevance] = useState(true);
   const [selectedProjVideo, setSelectedProjVideo] = useState(null);
@@ -165,6 +167,30 @@ export default function CandidateProfileDrawer({ candidate, onClose, job, token 
   const contact = useContactReveal(candidate, { token, jobId: job?.id });
   // How the Match % for this job breaks down skill by skill (only with a job).
   const match = useMemo(() => (job ? matchBreakdown(job, candidate) : null), [job, candidate]);
+
+  useEffect(() => {
+    const leftEl = leftColRef.current;
+    const scrollEl = leftEl?.parentElement?.parentElement;
+    if (!leftEl || !scrollEl) return undefined;
+
+    const update = () => {
+      const styles = window.getComputedStyle(scrollEl);
+      const padTop = parseFloat(styles.paddingTop) || 0;
+      const padBottom = parseFloat(styles.paddingBottom) || 0;
+      const next = Math.min(padTop, Math.round(scrollEl.clientHeight - padBottom - leftEl.offsetHeight));
+      setLeftStickyTop((prev) => (prev === next ? prev : next));
+    };
+
+    update();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+    observer?.observe(leftEl);
+    observer?.observe(scrollEl);
+    window.addEventListener('resize', update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, [candId, limited]);
 
   if (!candidate) return null;
 
@@ -283,7 +309,11 @@ export default function CandidateProfileDrawer({ candidate, onClose, job, token 
       <div className="grid grid-cols-1 md:grid-cols-5 gap-6 items-start">
 
         {/* Left Column: Personal info, contact & video showcase */}
-        <div className="md:col-span-2 space-y-5">
+        <div
+          ref={leftColRef}
+          style={{ '--dossier-left-top': `${leftStickyTop}px` }}
+          className="md:col-span-2 md:sticky md:top-[var(--dossier-left-top,0px)] space-y-5"
+        >
           {/* Video Intro Section */}
           <div className="bg-white border border-[#E4E6EA] rounded-[12px] p-4 sm:p-5 space-y-3">
             <h4 className="m-0 text-[15px] leading-[1.45] text-[#023836] flex items-center gap-1.5 pb-2 border-b border-[#EEF0F3]"><span className="inline-flex items-center gap-1.5 font-semibold"><Video className="w-4 h-4 text-[#0F7A55]" /> Video Introduction</span></h4>

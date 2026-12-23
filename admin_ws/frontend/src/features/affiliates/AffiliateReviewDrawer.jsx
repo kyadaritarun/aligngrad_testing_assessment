@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CircleCheck, CircleX, ExternalLink, FileText, Landmark, ShieldCheck, User } from 'lucide-react';
+import { CircleCheck, CircleX, ExternalLink, FileText, Landmark, ShieldCheck, User, Users } from 'lucide-react';
 import { adminApi } from '../../api/adminApi.js';
 import Button from '../../components/ui/Button.jsx';
 import DetailList from '../../components/ui/DetailList.jsx';
@@ -273,6 +273,53 @@ export default function AffiliateReviewDrawer({ affiliateId, onClose, onUpdated 
                   )}
                 </div>
               ))}
+            </PanelBody>
+          </Panel>
+
+          {/* Referred Students & Recruiters */}
+          <Panel>
+            <PanelHeader
+              icon={Users}
+              title={`Referred Students & Recruiters (${(details?.referrals || []).length})`}
+            />
+            <PanelBody className="space-y-2 text-xs">
+              {(details?.referrals || []).length === 0 ? (
+                <div className="text-muted">No students or recruiters have signed up via this affiliate link yet.</div>
+              ) : (
+                (details.referrals || []).map((ref) => (
+                  <div
+                    key={ref.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-3 py-2"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-ink">{ref.name || ref.email || '—'}</span>
+                        <Pill tone={ref.referredRole === 'RECRUITER' ? 'accent' : 'info'}>
+                          {ref.referredRole === 'RECRUITER' ? 'Recruiter' : 'Student'}
+                        </Pill>
+                      </div>
+                      <div className="text-muted">
+                        {ref.email || '—'}
+                        {ref.regNo ? ` • ${ref.regNo}` : ''} · Joined {formatDateTime(ref.createdAt)}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      {Number(ref.ordersCount || 0) > 0 ? (
+                        <>
+                          <div className="font-semibold text-ink">
+                            Spent {formatInr(ref.totalSpendPaise)} ({ref.ordersCount})
+                          </div>
+                          <div className="font-semibold text-ok">
+                            Comm: {formatInr(ref.totalCommissionPaise)}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="text-muted">No purchase yet</span>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
             </PanelBody>
           </Panel>
         </div>

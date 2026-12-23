@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const Razorpay = require('razorpay');
 const { prisma } = require('../../infrastructure/database');
 const env = require('../../config/env');
-const { getPackage, FREE_STUDENT, grantsOf, toOffer, listPackages, offerForRole, offersForRole, addMonths, premiumState, premiumAfterPurchase } = require('./plans');
+const { getPackage, FREE_STUDENT, grantsOf, toOffer, listPackages, offerForRole, offersForRole, addMonths, premiumState, premiumAfterPurchase, activePlansForUser } = require('./plans');
 const { priceWithCoupon, MIN_AMOUNT } = require('./coupons');
 const { companyAllowance } = require('../recruiters/profileAllowance');
 const { studentAllowance } = require('../students/studentAllowance');
@@ -45,10 +45,17 @@ exports.computeWalletUsage = computeWalletUsage;
 async function applyPaidPlanGrants(tx, { userId, orderId, grants, couponId, discount, now }) {
   if (grants.premium) {
     const buyer = await tx.user.findUnique({ where: { id: userId }, select: { plan: true, planExpiresAt: true } });
+    const nextPremium = premiumAfterPurchase(buyer, grants.durationMonths, now);
     await tx.user.update({
       where: { id: userId },
-      data: { ...premiumAfterPurchase(buyer, grants.durationMonths, now), planPurchasedAt: now }
+      data: { ...nextPremium, planPurchasedAt: now }
     });
+    if (orderId) {
+      await tx.paymentTransaction.update({
+        where: { orderId },
+        data: { validUntil: nextPremium.planExpiresAt }
+      });
+    }
   }
   if (grants.jobCredits) {
     await tx.company.update({
@@ -89,20 +96,8 @@ async function buildQuotaInfo(userId) {
   };
 }
 
-/** A recruiter's paid plans that still count now: [{ label, paidAt, validUntil }], newest first. */
-async function currentPlans(userId, now = new Date()) {
-  const [orders, packages] = await Promise.all([
-    prisma.paymentTransaction.findMany({ where: { userId, status: 'PAID' }, orderBy: { createdAt: 'desc' } }),
-    listPackages()
-  ]);
-  return orders
-    .filter((order) => !order.validUntil || new Date(order.validUntil) > now)
-    .map((order) => ({
-      label: packages.find((pkg) => pkg.code === order.planType)?.label || order.planType,
-      paidAt: order.paidAt || order.updatedAt,
-      validUntil: order.validUntil || null
-    }));
-}
+/** A user's paid plans that still count now: [{ planType, label, paidAt, validUntil }], newest first. */
+const currentPlans = (userId, now = new Date()) => activePlansForUser(prisma, userId, now);
 
 async function recruiterAllowance(userId) {
   const company = await prisma.company.findUnique({ where: { userId } });
@@ -443,8 +438,8 @@ exports.getPlanStatus = async (req, res) => {
       role: user.role,
       walletBalance,
       walletBalanceInr: Math.round(walletBalance / 100),
-      // Recruiters: the plans bought that still count now, with when each ends (null = no end).
-      currentPlans: user.role === 'RECRUITER' ? await currentPlans(user.id) : null,
+      // Recruiters & Students: paid plans bought that still count now, with when each ends (null = no end).
+      currentPlans: (user.role === 'RECRUITER' || user.role === 'STUDENT') ? await currentPlans(user.id) : null,
       offer: await offerForRole(user.role),
       offers: await offersForRole(user.role),
       freePlan: studentMeta?.freePlan || null,

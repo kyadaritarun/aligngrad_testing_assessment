@@ -84,33 +84,35 @@ export default function DashboardPage({ company, user, jobs, canSeeCandidates, t
   return (
     <div className={ACCOUNT_PAGE}>
       <div className="mx-auto flex max-w-[1240px] flex-col gap-6">
-        <label className={`flex h-11 w-full max-w-[480px] items-center gap-2.5 rounded-[8px] border border-[#E4E6EA] bg-white px-3.5 focus-within:border-[#0F7A55] focus-within:ring-2 focus-within:ring-[#0F7A55]/20 ${MUTED}`}>
-          <Search className="size-[18px] shrink-0" aria-hidden="true" />
-          <input
-            type="search"
-            aria-label="Search this dashboard"
-            placeholder="Search jobs and candidates on this page"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm text-[#023836] placeholder:text-[#6B7280] focus:outline-none"
-          />
-          {query && (
-            <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="rounded-[4px] p-0.5 hover:text-[#023836]">
-              <X className="size-4" />
-            </button>
-          )}
-        </label>
+        <header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className={PAGE_TITLE}>
+              <span className="font-bold">
+                {greeting()}
+                {name ? `, ${name}` : ''}
+              </span>
+            </h1>
+            <p className={`m-0 text-[15px] ${MUTED}`}>
+              {today} · {metrics.liveRoles} live job{metrics.liveRoles === 1 ? '' : 's'} · {metrics.newApplicants} new applicant{metrics.newApplicants === 1 ? '' : 's'} in the last 7 days
+            </p>
+          </div>
 
-        <header className="flex flex-col gap-1">
-          <h1 className={PAGE_TITLE}>
-            <span className="font-bold">
-              {greeting()}
-              {name ? `, ${name}` : ''}
-            </span>
-          </h1>
-          <p className={`m-0 text-[15px] ${MUTED}`}>
-            {today} · {metrics.liveRoles} live job{metrics.liveRoles === 1 ? '' : 's'} · {metrics.newApplicants} new applicant{metrics.newApplicants === 1 ? '' : 's'} in the last 7 days
-          </p>
+          <label className={`flex h-11 w-full shrink-0 items-center gap-2.5 rounded-[8px] border border-[#E4E6EA] bg-white px-3.5 focus-within:border-[#0F7A55] focus-within:ring-2 focus-within:ring-[#0F7A55]/20 md:w-[340px] lg:w-[400px] ${MUTED}`}>
+            <Search className="size-[18px] shrink-0" aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search this dashboard"
+              placeholder="Search jobs and candidates on this page"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="h-full min-w-0 flex-1 border-0 bg-transparent text-sm text-[#023836] placeholder:text-[#6B7280] focus:outline-none"
+            />
+            {query && (
+              <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="rounded-[4px] p-0.5 hover:text-[#023836]">
+                <X className="size-4" />
+              </button>
+            )}
+          </label>
         </header>
 
         <MetricCards metrics={metrics} />

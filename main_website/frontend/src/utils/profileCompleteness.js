@@ -26,7 +26,7 @@ export function hasIntroVideo(profile) {
 export const PLATFORM_UNLOCK_PERCENT = 70;
 
 /**
- * Jobs, tests, courses and gigs unlock once the General tab is filled in and the profile is at
+ * Jobs, tests, courses, gigs and mentors unlock once the General tab is filled in and the profile is at
  * least PLATFORM_UNLOCK_PERCENT complete. The intro video is not part of that gate: it is only
  * needed to apply to a job or pitch for a gig (the server checks it too).
  */

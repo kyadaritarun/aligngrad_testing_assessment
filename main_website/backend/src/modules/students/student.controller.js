@@ -20,7 +20,7 @@ const questionRepo = require('../../services/questionBank/repositories/questionR
 const assessmentRepo = require('../../services/questionBank/repositories/assessmentRepository');
 const { selectQuestions } = require('../../services/questionBank/selection');
 const { scoreAnswers, passMark, countUnanswered } = require('../../services/questionBank/scoring');
-const { premiumState } = require('../payments/plans');
+const { premiumState, activePlanLabelForUser } = require('../payments/plans');
 const { checkJobApplyAllowance } = require('./studentAllowance');
 const { listPartnerInstitutions } = require('./institutions.service');
 
@@ -84,12 +84,14 @@ exports.getProfile = async (req, res) => {
       select: { regNo: true, plan: true, planExpiresAt: true }
     });
     const pro = premiumState(user); // a timed Student Pro plan counts only until it ends
+    const activePlanLabel = pro.premium ? await activePlanLabelForUser(prisma, req.user.id) : null;
     res.json({
       ...withSkillLock(profile),
       regNo: user?.regNo || null,
       badges: profileBadges(profile, await getQuizSkills(), { hired: (await hiredProfileIds(prisma, [profile.id])).has(profile.id) }),
       plan: pro.premium ? 'PREMIUM' : 'FREE',
-      planExpiresAt: pro.expiresAt
+      planExpiresAt: pro.expiresAt,
+      activePlanLabel
     });
   } catch (err) {
     console.error(err);

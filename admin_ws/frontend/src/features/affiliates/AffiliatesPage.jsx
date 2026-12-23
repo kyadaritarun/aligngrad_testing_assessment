@@ -44,20 +44,24 @@ function formatInr(paise) {
 
 export default function AffiliatesPage() {
   const fetchAll = useCallback(async () => {
-    const [affRes, withRes] = await Promise.all([
+    const [affRes, withRes, sigRes] = await Promise.all([
       adminApi.getAffiliates(),
-      adminApi.getAffiliateWithdrawals()
+      adminApi.getAffiliateWithdrawals(),
+      adminApi.getAffiliateSignups()
     ]);
     return {
       affiliates: affRes.affiliates || [],
       summary: affRes.summary || {},
-      withdrawals: withRes.withdrawals || []
+      withdrawals: withRes.withdrawals || [],
+      signups: sigRes.signups || [],
+      signupSummary: sigRes.summary || {}
     };
   }, []);
 
   const { data, error, loading, reload } = useResource(fetchAll);
 
   const [tab, setTab] = useState('PENDING');
+  const [roleFilter, setRoleFilter] = useState('ALL');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [openAffiliateId, setOpenAffiliateId] = useState(null);
@@ -65,10 +69,12 @@ export default function AffiliatesPage() {
 
   const affiliates = useMemo(() => data?.affiliates || [], [data]);
   const withdrawals = useMemo(() => data?.withdrawals || [], [data]);
+  const signups = useMemo(() => data?.signups || [], [data]);
   const summary = data?.summary || {};
+  const signupSummary = data?.signupSummary || {};
 
   const filteredAffiliates = useMemo(() => {
-    if (tab === 'WITHDRAWALS') return [];
+    if (tab === 'WITHDRAWALS' || tab === 'SIGNUPS') return [];
     const needle = query.trim().toLowerCase();
     return affiliates.filter((a) => {
       if (tab !== 'ALL' && a.status !== tab) return false;
@@ -95,12 +101,34 @@ export default function AffiliatesPage() {
     });
   }, [withdrawals, tab, query]);
 
-  const activeList = tab === 'WITHDRAWALS' ? filteredWithdrawals : filteredAffiliates;
+  const filteredSignups = useMemo(() => {
+    if (tab !== 'SIGNUPS') return [];
+    const needle = query.trim().toLowerCase();
+    return signups.filter((s) => {
+      if (roleFilter !== 'ALL' && s.referredRole !== roleFilter) return false;
+      if (!needle) return true;
+      return [
+        s.referredName,
+        s.referredEmail,
+        s.referredRegNo,
+        s.affiliateName,
+        s.affiliateEmail,
+        s.affiliateCode
+      ].some((v) => String(v || '').toLowerCase().includes(needle));
+    });
+  }, [signups, tab, roleFilter, query]);
+
+  const activeList = tab === 'WITHDRAWALS'
+    ? filteredWithdrawals
+    : tab === 'SIGNUPS'
+      ? filteredSignups
+      : filteredAffiliates;
   const paged = paginate(activeList, page, PAGE_SIZE);
 
   const tabs = [
     { key: 'PENDING', label: 'Pending KYC', count: summary.pendingCount || 0 },
     { key: 'APPROVED', label: 'Approved Partners', count: summary.approvedCount || 0 },
+    { key: 'SIGNUPS', label: 'Referred Users', count: signupSummary.totalSignups ?? signups.length ?? 0 },
     { key: 'WITHDRAWALS', label: 'Withdrawal Requests', count: summary.pendingWithdrawalsCount || 0 },
     { key: 'REJECTED', label: 'Rejected', count: summary.rejectedCount || 0 },
     { key: 'ALL', label: 'All Affiliates', count: summary.totalAffiliates || 0 }
@@ -170,6 +198,74 @@ export default function AffiliatesPage() {
           onClick={() => setOpenAffiliateId(row.id)}
         >
           {row.status === 'PENDING' ? 'Review KYC' : 'Inspect'}
+        </Button>
+      )
+    }
+  ];
+
+  const signupColumns = [
+    {
+      header: 'User',
+      render: (row) => (
+        <div>
+          <div className="font-semibold text-ink">{row.referredName || '—'}</div>
+          <div className="text-xs text-muted">
+            {row.referredEmail || '—'}
+            {row.referredRegNo ? ` • ${row.referredRegNo}` : ''}
+          </div>
+        </div>
+      )
+    },
+    {
+      header: 'Role',
+      render: (row) => (
+        <Pill tone={row.referredRole === 'RECRUITER' ? 'accent' : 'info'}>
+          {row.referredRole === 'RECRUITER' ? 'Recruiter' : 'Student'}
+        </Pill>
+      )
+    },
+    {
+      header: 'Referred By (Affiliate)',
+      render: (row) => (
+        <div className="text-xs">
+          <div className="font-semibold text-ink">{row.affiliateName || '—'}</div>
+          <div className="text-muted">
+            {row.affiliateCode ? <span className="font-mono font-bold text-ink">{row.affiliateCode}</span> : null}
+            {row.affiliateCode && row.affiliateEmail ? ' • ' : ''}
+            {row.affiliateEmail || ''}
+          </div>
+        </div>
+      )
+    },
+    {
+      header: 'Purchases & Commission',
+      render: (row) => (
+        <div className="text-xs">
+          {row.ordersCount > 0 ? (
+            <>
+              <div className="font-semibold text-ink">
+                {formatInr(row.totalSpendPaise)} ({row.ordersCount} {row.ordersCount === 1 ? 'plan' : 'plans'})
+              </div>
+              <div className="text-ok font-semibold">
+                Commission: {formatInr(row.totalCommissionPaise)}
+              </div>
+            </>
+          ) : (
+            <span className="text-muted">Signed up (no purchase yet)</span>
+          )}
+        </div>
+      )
+    },
+    {
+      header: 'Signed Up',
+      render: (row) => <span className="text-xs text-muted">{formatDateTime(row.createdAt)}</span>
+    },
+    {
+      header: 'Partner',
+      align: 'right',
+      render: (row) => (
+        <Button size="sm" variant="default" onClick={() => setOpenAffiliateId(row.affiliateId)}>
+          View Partner
         </Button>
       )
     }
@@ -306,11 +402,47 @@ export default function AffiliatesPage() {
                 setPage(1);
               }}
               placeholder={
-                tab === 'WITHDRAWALS' ? 'Search partner, bank, UTR...' : 'Search partner, email, code, PAN...'
+                tab === 'WITHDRAWALS'
+                  ? 'Search partner, bank, UTR...'
+                  : tab === 'SIGNUPS'
+                    ? 'Search user, email, ID, partner, code...'
+                    : 'Search partner, email, code, PAN...'
               }
             />
           </div>
         </div>
+
+        {tab === 'SIGNUPS' && !loading ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle/40 px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { key: 'ALL', label: `All (${signupSummary.totalSignups ?? signups.length})` },
+                { key: 'STUDENT', label: `Students (${signupSummary.studentSignups ?? signups.filter((s) => s.referredRole === 'STUDENT').length})` },
+                { key: 'RECRUITER', label: `Recruiters (${signupSummary.recruiterSignups ?? signups.filter((s) => s.referredRole === 'RECRUITER').length})` }
+              ].map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    setRoleFilter(item.key);
+                    setPage(1);
+                  }}
+                  className={`rounded-full border px-3 py-1 font-semibold transition-colors cursor-pointer ${
+                    roleFilter === item.key
+                      ? 'border-accent bg-accent-soft text-accent-ink'
+                      : 'border-line bg-panel text-muted hover:text-ink'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="text-muted">
+              Purchases: <strong className="text-ink">{formatInr(signupSummary.totalSpendPaise)}</strong> • Commission:{' '}
+              <strong className="text-ok">{formatInr(signupSummary.totalCommissionPaise)}</strong>
+            </div>
+          </div>
+        ) : null}
 
         {loading && !data ? (
           <Loading label="Loading Affiliate Program..." />
@@ -321,6 +453,14 @@ export default function AffiliatesPage() {
             rowKey={(r) => r.id}
             caption="Affiliate withdrawal requests"
             empty="No withdrawal requests match the current filter."
+          />
+        ) : tab === 'SIGNUPS' ? (
+          <DataTable
+            columns={signupColumns}
+            rows={paged.rows}
+            rowKey={(r) => r.id}
+            caption="Students and recruiters signed up via affiliate links"
+            empty="No students or recruiters have joined through an affiliate link yet."
           />
         ) : (
           <DataTable

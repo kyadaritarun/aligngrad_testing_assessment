@@ -17,7 +17,7 @@ export default function useEligiblePool(token, requirements, { forGig = false } 
 
   useEffect(() => {
     const bars = JSON.parse(key).map(([skillName, minRating]) => ({ skillName, minRating }));
-    if (bars.length === 0) return undefined;
+    if (!token || bars.length === 0) return undefined;
     const requestId = latest.current + 1;
     latest.current = requestId;
     const timer = setTimeout(async () => {

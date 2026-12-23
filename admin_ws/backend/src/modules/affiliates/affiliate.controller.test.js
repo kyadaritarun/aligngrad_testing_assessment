@@ -233,6 +233,78 @@ test('getAffiliateDetails generates presigned URLs for PAN, Aadhaar, and otherDo
   assert.equal(res.body.affiliate.bankAccountMasked, 'XXXX-9012');
 });
 
+test('listAffiliateSignups returns referred students and recruiters with role filter, partner attribution, and commission totals', async () => {
+  const seenQueries = [];
+  const fakeDb = {
+    async query(sql, params) {
+      seenQueries.push({ sql, params });
+      if (sql.includes('FROM "AffiliateAttribution" att')) {
+        return {
+          rowCount: 2,
+          rows: [
+            {
+              id: 'att_1',
+              affiliateId: 'aff_1',
+              referredUserId: 'u_stu',
+              referredRole: 'STUDENT',
+              referredName: 'Rohan Kulkarni',
+              referredEmail: 'rohan@example.com',
+              referredRegNo: 'CAN010',
+              affiliateName: 'Vikram Partner',
+              affiliateEmail: 'vikram@example.com',
+              affiliateCode: 'VIKR1A2B',
+              ordersCount: 1,
+              totalSpendPaise: 129900,
+              totalCommissionPaise: 12990,
+              createdAt: '2026-12-22T10:00:00Z'
+            },
+            {
+              id: 'att_2',
+              affiliateId: 'aff_1',
+              referredUserId: 'u_rec',
+              referredRole: 'RECRUITER',
+              referredName: 'NovaClouds Technologies',
+              referredEmail: 'hr@novaclouds.example',
+              referredRegNo: 'REC004',
+              affiliateName: 'Vikram Partner',
+              affiliateEmail: 'vikram@example.com',
+              affiliateCode: 'VIKR1A2B',
+              ordersCount: 0,
+              totalSpendPaise: 0,
+              totalCommissionPaise: 0,
+              createdAt: '2026-12-21T09:00:00Z'
+            }
+          ]
+        };
+      }
+      return {
+        rowCount: 1,
+        rows: [{
+          totalSignups: 2,
+          studentSignups: 1,
+          recruiterSignups: 1,
+          totalSpendPaise: 129900,
+          totalCommissionPaise: 12990
+        }]
+      };
+    }
+  };
+
+  const controller = createAffiliateController({ getDb: () => fakeDb });
+  const res = createRes();
+  await controller.listAffiliateSignups({ query: { role: 'STUDENT', search: 'Rohan' } }, res, (e) => { throw e; });
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.signups.length, 2);
+  assert.equal(res.body.summary.totalSignups, 2);
+  assert.equal(res.body.summary.studentSignups, 1);
+  assert.equal(res.body.summary.recruiterSignups, 1);
+  const mainQuery = seenQueries.find((q) => q.sql.includes('FROM "AffiliateAttribution" att'));
+  assert.ok(mainQuery);
+  assert.doesNotMatch(mainQuery.sql, /u\."name"/);
+  assert.deepEqual(mainQuery.params, ['STUDENT', '%Rohan%']);
+});
+
 test('email builders escape HTML special characters', () => {
   const appr = buildApprovalEmail({ name: '<b>Bob</b>', affiliateCode: 'BOB1', candidatePortalUrl: 'https://x.test' });
   assert.match(appr.html, /&lt;b&gt;Bob&lt;\/b&gt;/);

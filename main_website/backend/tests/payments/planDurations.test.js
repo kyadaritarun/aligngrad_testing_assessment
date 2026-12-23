@@ -11,7 +11,7 @@ const env = require('../../src/config/env');
 const { prisma, isMock } = require('../../src/infrastructure/database');
 const { invalidate } = require('../../src/shared/cache/ttlCache');
 const payments = require('../../src/modules/payments/payment.controller');
-const { addMonths, premiumState, premiumAfterPurchase, offersForRole, offerForRole } = require('../../src/modules/payments/plans');
+const { addMonths, premiumState, premiumAfterPurchase, offersForRole, offerForRole, activePlanLabelForUser } = require('../../src/modules/payments/plans');
 const { companyAllowance } = require('../../src/modules/recruiters/profileAllowance');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -103,9 +103,13 @@ test('a student buys 1 month, then 6 more; Pro shows its end date, and ends', as
 
   const again = await buy(student, 'STUDENT_6M');
   assert.strictEqual(new Date(again.res.body.planExpiresAt).getTime(), addMonths(firstEnd, 6).getTime(), '6 months on top of the month left');
+  const secondOrder = await prisma.paymentTransaction.findUnique({ where: { orderId: again.orderId } });
+  assert.strictEqual(new Date(secondOrder.validUntil).getTime(), addMonths(firstEnd, 6).getTime(), 'stacked order validUntil matches extended planExpiresAt');
   const shown = await status(student);
   assert.strictEqual(shown.isPremium, true);
   assert.strictEqual(new Date(shown.planExpiresAt).getTime(), addMonths(firstEnd, 6).getTime());
+  assert.strictEqual(shown.currentPlans.length, 2);
+  assert.strictEqual(await activePlanLabelForUser(prisma, student.id), 'Pro 6 months + Pro 1 month');
 
   // Time passes: the plan ended yesterday.
   await prisma.user.update({ where: { id: student.id }, data: { planExpiresAt: new Date(Date.now() - DAY) } });

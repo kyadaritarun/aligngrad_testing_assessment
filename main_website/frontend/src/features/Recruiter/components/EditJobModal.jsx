@@ -1,18 +1,92 @@
-import { useState } from 'react';
-import { Trash2, Briefcase, DollarSign, Calendar, ListChecks, X, Clock, Lock, Eye, EyeOff } from 'lucide-react';
-import { ALL_SKILLS } from '../../../constants';
-import ScreeningQuestionBuilder from './ScreeningQuestionBuilder';
+import { useMemo, useState } from 'react';
+import { Briefcase, Calendar, Clock, DollarSign, HelpCircle, ListChecks, Plus, Trash2 } from 'lucide-react';
 import { validateScreeningQuestions } from '../../../constants/screeningQuestions';
-import { SelectControl } from './AccountControls';
-import { EXPERIENCE_OPTIONS, WORK_MODE_OPTIONS } from '../postJob/constants';
+import { Details, LockedNote } from '../companyProfile/components/ui';
+import { EDUCATION_OPTIONS, EXPERIENCE_OPTIONS, JOINING_OPTIONS, NEW_SKILL_LEVEL, WORK_MODE_OPTIONS, levelLabel } from '../postJob/constants';
+import ScreeningEditor from '../postJob/components/ScreeningEditor';
+import { AddonInput, Field, Switch, TextButton } from '../postJob/components/ui';
+import { LevelBar, SkillSearch } from '../postJob/steps/SkillsStep';
+import useEligiblePool from '../postJob/useEligiblePool';
+import { FieldError, SelectControl, Spinner } from './AccountControls';
+import { CARD, MUTED, PRIMARY_BUTTON, SECONDARY_BUTTON } from './accountStyles';
+import { controlClass } from './formControls';
+import Dialog from '../jobs/components/Dialog';
 
-// Same lists the post-a-job form saves; a job saved with an older value keeps it selectable.
-const withCurrent = (list, current) => (current && !list.includes(current) ? [current, ...list] : list).map((item) => [item, item]);
+// Same option lists the post-a-job form saves; an older stored value stays selectable.
+const withCurrent = (list, current) =>
+  (current && !list.includes(current) ? [current, ...list] : list).map((item) => [item, item]);
 
-export default function EditJobModal({ job, onClose, onUpdate }) {
-  if (!job) return null;
+const safeHttpUrl = (value) => (/^https?:\/\//i.test(String(value || '').trim()) ? String(value).trim() : undefined);
 
-  // Form states initialized with job values
+/** Shared white card container matching the modern Recruiter sections. */
+function Section({ id, icon: Icon, title, badge, intro, children }) {
+  return (
+    <section aria-labelledby={id} className={`${CARD} flex flex-col gap-4 p-4 sm:p-5`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF0F3] pb-3">
+        <h3 id={id} className="m-0 flex items-center gap-2 text-[15px] text-[#023836]">
+          {Icon && <Icon className="size-4 shrink-0 text-[#0F7A55]" aria-hidden="true" />}
+          <span className="font-semibold">{title}</span>
+        </h3>
+        {badge}
+      </div>
+      {intro && <p className={`m-0 text-[13px] leading-relaxed ${MUTED}`}>{intro}</p>}
+      {children}
+    </section>
+  );
+}
+
+/** Skill threshold card with an isolated live match query so editing one skill never updates sibling cards. */
+function SkillRequirementCard({ requirement, first, token, onLevel, onRemove }) {
+  const singleReq = useMemo(
+    () => [{ skillName: requirement.skillName, minRating: requirement.minRating }],
+    [requirement.skillName, requirement.minRating]
+  );
+  const pool = useEligiblePool(token, singleReq);
+  const reqInfo = pool.data?.requirements?.[0];
+  const gates = reqInfo?.gates;
+
+  return (
+    <div className={`flex flex-col gap-2.5 px-4 py-3.5 ${first ? '' : 'border-t border-[#EEF0F3]'}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <span className="text-[14px] font-semibold text-[#023836]">{requirement.skillName}</span>
+            <span className={`text-[13px] ${MUTED}`}>
+              Minimum <strong className="font-bold text-[#023836]">{requirement.minRating}</strong> / 10 · {levelLabel(requirement.minRating)}
+            </span>
+          </div>
+          {reqInfo && pool.data && pool.status !== 'error' && (
+            <span
+              className={`inline-flex w-fit items-center rounded-[6px] border border-[#D3E8E3] bg-[#F4F8F6] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[#0F7A55] ${pool.status === 'loading' ? 'opacity-50' : ''}`}
+            >
+              Candidate skills match {Number(reqInfo.eligible || 0).toLocaleString('en-IN')}/{Number(pool.data.total || 0).toLocaleString('en-IN')}
+            </span>
+          )}
+        </div>
+        <TextButton
+          tone="red"
+          onClick={onRemove}
+          aria-label={`Remove ${requirement.skillName}`}
+        >
+          Remove
+        </TextButton>
+      </div>
+      <LevelBar
+        skillName={requirement.skillName}
+        value={requirement.minRating}
+        onChange={onLevel}
+      />
+      {gates === false && (
+        <span className={`text-[13px] ${MUTED}`}>
+          No skill test exists for {requirement.skillName} yet. Candidates need it on their profile to apply; the score is shown as a guide.
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Modal form to edit posted job specifications in the Recruiter design system. */
+function EditJobForm({ job, token, onClose, onUpdate }) {
   const [designation] = useState(job.designation || job.title || '');
   const [companyName] = useState(job.companyName || job.company?.name || '');
   const [officialWebsite] = useState(job.officialWebsite || '');
@@ -31,15 +105,20 @@ export default function EditJobModal({ job, onClose, onUpdate }) {
   const [roleResponsibilities, setRoleResponsibilities] = useState(job.roleResponsibilities || '');
   const [workMode, setWorkMode] = useState(job.workMode || 'Work from office');
 
-  // Required skills thresholds
-  const [reqs, setReqs] = useState(job.requirements || []);
-  const [selectedReqSkill, setSelectedReqSkill] = useState('');
-  const [isSkillDropdownOpen, setIsSkillDropdownOpen] = useState(false);
+  // Required skills & minimum score thresholds (server updateJobSchema enforces 1..10).
+  const [reqs, setReqs] = useState(() =>
+    (job.requirements || []).map((req) => ({
+      ...req,
+      minRating: Math.min(10, Math.max(1, Number(req.minRating) || 1))
+    }))
+  );
+  const [reqsError, setReqsError] = useState('');
 
   // Selection process rounds
   const [rounds, setRounds] = useState(job.selectionProcess || []);
   const [newRoundName, setNewRoundName] = useState('');
   const [newRoundDesc, setNewRoundDesc] = useState('');
+  const [roundError, setRoundError] = useState('');
 
   // Screening questions
   const [screeningQuestions, setScreeningQuestions] = useState(job.screeningQuestions || []);
@@ -47,11 +126,15 @@ export default function EditJobModal({ job, onClose, onUpdate }) {
 
   const [saving, setSaving] = useState(false);
 
-  const handleAddRound = (e) => {
-    e.preventDefault();
-    if (!newRoundName.trim() || !newRoundDesc.trim()) return;
+  const payWord = job.opportunityType === 'INTERNSHIP' ? 'stipend' : 'salary';
+  const payTitle = job.opportunityType === 'INTERNSHIP' ? 'Stipend' : 'Salary';
 
-    setRounds(prev => [
+  const handleAddRound = () => {
+    if (!newRoundName.trim() || !newRoundDesc.trim()) {
+      setRoundError('Enter both a round title and description.');
+      return;
+    }
+    setRounds((prev) => [
       ...prev,
       {
         roundNumber: prev.length + 1,
@@ -61,27 +144,36 @@ export default function EditJobModal({ job, onClose, onUpdate }) {
     ]);
     setNewRoundName('');
     setNewRoundDesc('');
+    setRoundError('');
   };
 
   const handleRemoveRound = (idxToRemove) => {
-    setRounds(prev => {
-      const filtered = prev.filter((_, idx) => idx !== idxToRemove);
-      return filtered.map((r, idx) => ({ ...r, roundNumber: idx + 1 }));
-    });
+    setRounds((prev) =>
+      prev
+        .filter((_, idx) => idx !== idxToRemove)
+        .map((r, idx) => ({ ...r, roundNumber: idx + 1 }))
+    );
   };
 
   const updateReqRating = (skillName, newRating) => {
-    setReqs(prev => prev.map(r => {
-      if (r.skillName.toLowerCase() === skillName.toLowerCase()) {
-        return { ...r, minRating: Number(newRating) };
-      }
-      return r;
-    }));
+    setReqs((prev) =>
+      prev.map((r) =>
+        r.skillName.toLowerCase() === skillName.toLowerCase()
+          ? { ...r, minRating: Number(newRating) }
+          : r
+      )
+    );
   };
 
   const onSubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
+
+    if (reqs.length === 0) {
+      setReqsError('Add at least one required skill.');
+      document.getElementById('edit-job-skills')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
 
     const screeningProblem = validateScreeningQuestions(screeningQuestions);
     setScreeningError(screeningProblem);
@@ -110,9 +202,12 @@ export default function EditJobModal({ job, onClose, onUpdate }) {
       showSalary,
       description: jobDesc,
       roleResponsibilities,
-      requirements: reqs,
+      requirements: reqs.map((req) => ({
+        skillName: req.skillName,
+        minRating: Math.min(10, Math.max(1, Number(req.minRating) || NEW_SKILL_LEVEL))
+      })),
       selectionProcess: rounds,
-      screeningQuestions,
+      screeningQuestions
     };
 
     const success = await onUpdate(job.id, updatedPayload);
@@ -123,555 +218,348 @@ export default function EditJobModal({ job, onClose, onUpdate }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fade-in text-left">
-      <div className="bg-surface border border-slate-300 dark:border-slate-700 w-full max-w-3xl rounded-none shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-scale-up">
-        
-        {/* Modal Header */}
-        <div className="p-5 sm:p-6 border-b border-slate-300 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-900/80">
-          <div>
-            <span className="inline-block px-2 py-0.5 text-[10px] font-headline font-bold tracking-wider rounded-none bg-[#CFE8E2] dark:bg-[#012624]/70 border border-[#7FD8C4] dark:border-[#0F7A55] text-[#023836] dark:text-[#7FD8C4] mb-1.5">
-              Role Configuration
-            </span>
-            <h3 className="text-xl font-headline font-bold text-[#023836] dark:text-slate-100">
-              Edit Opportunity Specifications
-            </h3>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-none border border-slate-300 dark:border-slate-700 bg-surface hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors shrink-0 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
+    <Dialog
+      title="Edit Opportunity Specifications"
+      subtitle={[designation, companyName].filter(Boolean).join(' · ')}
+      onClose={onClose}
+      busy={saving}
+      width="max-w-3xl"
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={saving} className={`${SECONDARY_BUTTON} h-10 px-4`}>
+            Cancel
           </button>
-        </div>
+          <button type="submit" form="edit-job-form" disabled={saving} className={`${PRIMARY_BUTTON} h-10 px-4`}>
+            {saving && <Spinner />}
+            {saving ? 'Saving updates…' : 'Save updates'}
+          </button>
+        </>
+      }
+    >
+      <form id="edit-job-form" onSubmit={onSubmit} className="flex flex-col gap-5">
+        <Section
+          id="edit-section-role"
+          icon={Briefcase}
+          title="Role & Company Details"
+          badge={<LockedNote>Locked (Read-Only)</LockedNote>}
+          intro="Core role designation, company identity, and location stay locked for applicant clarity. Prerequisites, pay, skills, rounds, and questions can be modified below."
+        >
+          <Details
+            items={[
+              { label: 'Designation (Job Title)', value: designation },
+              { label: 'Company Name', value: companyName },
+              { label: 'Official Website', value: officialWebsite, href: safeHttpUrl(officialWebsite) },
+              { label: 'Headquarters Location', value: location },
+              { label: 'Location URL', value: locationUrl, href: safeHttpUrl(locationUrl) },
+              { label: 'No. of Openings', value: openings }
+            ]}
+          />
+        </Section>
 
-        {/* Modal Body / Form */}
-        <form onSubmit={onSubmit} className="p-5 sm:p-6 overflow-y-auto space-y-6 custom-scrollbar bg-surface text-left">
-          
-          {/* SECTION 1: Role & Company Details (Locked & Read-Only) */}
-          <div className="bg-slate-50/80 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-700 rounded-none p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
-              <h4 className="text-xs font-headline font-bold tracking-wider text-[#0F7A55] dark:text-[#7FD8C4] flex items-center gap-2">
-                <Briefcase className="w-4 h-4" /> Role & Company Details
-              </h4>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-headline font-bold rounded-none bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300">
-                <Lock className="w-3 h-3 text-slate-500" />
-                <span>Locked (Read-Only)</span>
-              </span>
-            </div>
-            
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-sans italic">
-              Core role designation, company identity, and location are locked to maintain applicant clarity. Prerequisites, duration, compensation, skills, and rounds can be modified below.
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Designation (Job Title)</label>
-                <input
-                  type="text"
-                  disabled
-                  readOnly
-                  className="w-full bg-slate-100/90 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-slate-600 dark:text-slate-300 cursor-not-allowed select-none shadow-2xs"
-                  value={designation}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Company Name</label>
-                <input
-                  type="text"
-                  disabled
-                  readOnly
-                  className="w-full bg-slate-100/90 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-slate-600 dark:text-slate-300 cursor-not-allowed select-none shadow-2xs"
-                  value={companyName}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Official Website</label>
-                <input
-                  type="text"
-                  disabled
-                  readOnly
-                  className="w-full bg-slate-100/90 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-slate-600 dark:text-slate-300 cursor-not-allowed select-none shadow-2xs"
-                  value={officialWebsite}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Headquarters Location</label>
-                <input
-                  type="text"
-                  disabled
-                  readOnly
-                  className="w-full bg-slate-100/90 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-slate-600 dark:text-slate-300 cursor-not-allowed select-none shadow-2xs"
-                  value={location}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Location URL</label>
-                <input
-                  type="text"
-                  disabled
-                  readOnly
-                  className="w-full bg-slate-100/90 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-slate-600 dark:text-slate-300 cursor-not-allowed select-none shadow-2xs"
-                  value={locationUrl}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">No of Openings</label>
-                <input
-                  type="text"
-                  disabled
-                  readOnly
-                  className="w-full bg-slate-100/90 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-slate-600 dark:text-slate-300 cursor-not-allowed select-none shadow-2xs"
-                  value={openings}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* SECTION 2: Prerequisites */}
-          <div className="bg-slate-50/80 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-700 rounded-none p-5 space-y-4">
-            <h4 className="text-xs font-headline font-bold tracking-wider text-[#0F7A55] dark:text-[#7FD8C4] border-b border-slate-200 dark:border-slate-800 pb-2 flex items-center gap-2">
-              <ListChecks className="w-4 h-4" /> Candidate Prerequisites
-            </h4>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Type of Job *</label>
-                <SelectControl
-                  size="sm"
-                  aria-label="Type of job"
-                  value={workMode}
-                  onChange={setWorkMode}
-                  options={withCurrent(WORK_MODE_OPTIONS, workMode)}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Preferred Education</label>
-                <input
-                  type="text"
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none shadow-2xs"
-                  value={preferredEducation}
-                  onChange={e => setPreferredEducation(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Desired Experience *</label>
-                <SelectControl
-                  size="sm"
-                  aria-label="Desired experience"
-                  value={desiredExperience}
-                  onChange={setDesiredExperience}
-                  options={withCurrent(EXPERIENCE_OPTIONS, desiredExperience)}
-                />
-              </div>
-            </div>
-
-            {/* Stacks rating */}
-            <div className="space-y-3 pt-2">
-              <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300">Required Stacks & Rating Thresholds *</label>
-              <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none p-4 space-y-3">
-                <div className="flex gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-                  <div className="relative flex-1">
-                    <input
-                      type="text"
-                      placeholder="Search skill..."
-                      value={selectedReqSkill}
-                      onChange={e => {
-                        setSelectedReqSkill(e.target.value);
-                        setIsSkillDropdownOpen(true);
-                      }}
-                      onFocus={() => setIsSkillDropdownOpen(true)}
-                      onBlur={() => {
-                        setTimeout(() => setIsSkillDropdownOpen(false), 200);
-                      }}
-                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none shadow-2xs"
-                    />
-                    {isSkillDropdownOpen && (
-                      <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-40 overflow-y-auto rounded-[8px] border border-[#E4E6EA] bg-white p-1 shadow-lg shadow-slate-300/50">
-                        {ALL_SKILLS.filter(
-                          s => s.skill.toLowerCase().includes(selectedReqSkill.toLowerCase()) &&
-                               !reqs.some(exist => exist.skillName.toLowerCase() === s.skill.toLowerCase())
-                        ).length === 0 ? (
-                          <div className="px-3 py-2 text-[13px] text-[#4B5563]">No matching skills</div>
-                        ) : (
-                          ALL_SKILLS.filter(
-                            s => s.skill.toLowerCase().includes(selectedReqSkill.toLowerCase()) &&
-                                 !reqs.some(exist => exist.skillName.toLowerCase() === s.skill.toLowerCase())
-                          ).map(s => (
-                            <button
-                              key={s.skill}
-                              type="button"
-                              onClick={() => {
-                                setSelectedReqSkill(s.skill);
-                                setIsSkillDropdownOpen(false);
-                              }}
-                              className="flex w-full items-center justify-between gap-3 rounded-[6px] px-3 py-2 text-left text-[13px] text-[#334155] transition-colors hover:bg-[#F4F8F6]"
-                            >
-                              <span>{s.skill}</span>
-                              <span className="text-xs capitalize text-[#4B5563]">
-                                {s.type}
-                              </span>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const trimmed = selectedReqSkill.trim();
-                      if (!trimmed) return;
-                      const match = ALL_SKILLS.find(s => s.skill.toLowerCase() === trimmed.toLowerCase());
-                      if (!match) {
-                        alert("Please select a valid skill from recommendations.");
-                        return;
-                      }
-                      if (reqs.some(exist => exist.skillName.toLowerCase() === match.skill.toLowerCase())) {
-                        alert("Skill already added.");
-                        return;
-                      }
-                      const isTech = match.type === 'technical';
-                      setReqs(prev => [...prev, { skillName: match.skill, minRating: isTech ? 4 : 0 }]);
-                      setSelectedReqSkill('');
-                    }}
-                    className="px-4 py-2 bg-[#023836] hover:bg-[#03443F] text-white border border-[#03443F] font-headline font-bold rounded-none text-xs shadow-2xs cursor-pointer"
-                  >
-                    Add
-                  </button>
-                </div>
-
-                {reqs.length === 0 ? (
-                  <p className="text-[10px] text-slate-600 dark:text-slate-400 font-sans font-medium">No skills specified.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {reqs.map(r => {
-                      const skillObj = ALL_SKILLS.find(s => s.skill.toLowerCase() === r.skillName.toLowerCase());
-                      const isTech = skillObj ? skillObj.type === 'technical' : true;
-                      return (
-                        <div key={r.skillName} className="space-y-1.5 pb-2 border-b border-slate-200 dark:border-slate-800 last:border-b-0 last:pb-0">
-                          <div className="flex justify-between items-center text-xs">
-                            <span className="font-headline font-bold text-[#023836] dark:text-slate-100">{r.skillName}</span>
-                            <div className="flex items-center gap-2">
-                              {isTech ? (
-                                <span className="text-emerald-700 dark:text-emerald-400 font-headline font-bold text-[10px]">Min: Lvl {r.minRating}/10</span>
-                              ) : (
-                                <span className="text-slate-700 dark:text-slate-300 font-headline font-bold text-[9px] tracking-wider bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 rounded-none">Non-Technical</span>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setReqs(prev => prev.filter(item => item.skillName !== r.skillName))}
-                                className="text-rose-700 dark:text-rose-400 hover:underline text-[10px] font-bold cursor-pointer"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          </div>
-                          {isTech && (
-                            <div className="space-y-1.5 pt-1">
-                              <input
-                                type="range"
-                                min="1"
-                                max="10"
-                                className="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-none appearance-none cursor-pointer accent-[#0F7A55] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:bg-[#023836] [&::-webkit-slider-thumb]:rounded-none [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white dark:[&::-webkit-slider-thumb]:border-slate-900 [&::-webkit-slider-thumb]:shadow-xs [&::-webkit-slider-thumb]:cursor-pointer [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-5 [&::-moz-range-thumb]:bg-[#023836] [&::-moz-range-thumb]:rounded-none [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white dark:[&::-moz-range-thumb]:border-slate-900 [&::-moz-range-thumb]:shadow-xs [&::-moz-range-thumb]:cursor-pointer"
-                                style={{
-                                  background: `linear-gradient(to right, #0F7A55 0%, #0F7A55 ${((r.minRating - 1) / 9) * 100}%, #cbd5e1 ${((r.minRating - 1) / 9) * 100}%, #cbd5e1 100%)`
-                                }}
-                                value={r.minRating}
-                                onChange={e => updateReqRating(r.skillName, e.target.value)}
-                              />
-                              <div className="flex justify-between items-center text-[9px] font-headline font-bold text-slate-700 dark:text-slate-300 tracking-wider">
-                                <span>Lvl 1 (Novice)</span>
-                                <span>Lvl 5 (Proficient)</span>
-                                <span>Lvl 10 (Master)</span>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* SECTION 3: Compensation & Schedule */}
-          <div className="bg-slate-50/80 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-700 rounded-none p-5 space-y-4">
-            <h4 className="text-xs font-headline font-bold tracking-wider text-[#0F7A55] dark:text-[#7FD8C4] border-b border-slate-200 dark:border-slate-800 pb-2 flex items-center gap-2">
-              <DollarSign className="w-4 h-4" /> Compensation & Schedule
-            </h4>
-
-            {/* Candidate Salary Visibility Toggle */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
-                  {showSalary ? (
-                    <Eye className="w-4 h-4 text-[#0F7A55] dark:text-[#7FD8C4]" />
-                  ) : (
-                    <EyeOff className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  )}
-                  <span className="text-[11px] font-headline font-bold text-[#023836] dark:text-slate-100">
-                    Candidate Salary Visibility
-                  </span>
-                  <span className={`text-[9px] font-headline font-bold px-1.5 py-0.5 rounded-none tracking-wider uppercase border ${
-                    showSalary 
-                      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border-emerald-400 dark:border-emerald-600'
-                      : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-400 dark:border-slate-600'
-                  }`}>
-                    {showSalary ? 'Visible' : 'Hidden'}
-                  </span>
-                </div>
-                <p className="text-[10px] font-sans text-slate-600 dark:text-slate-400">
-                  {showSalary
-                    ? `Candidates will see the posted ${job.opportunityType === 'INTERNSHIP' ? 'stipend' : 'salary'} on the job post.`
-                    : `Candidates will NOT see numerical compensation on the job post (displayed as Undisclosed).`}
-                </p>
-              </div>
-
-              {/* Toggle Switch */}
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showSalary}
-                  onClick={() => setShowSalary(prev => !prev)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#0F7A55] ${
-                    showSalary ? 'bg-[#023836]' : 'bg-slate-300 dark:bg-slate-700'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
-                      showSalary ? 'translate-x-4' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-                <span className="text-[11px] font-headline font-bold text-slate-700 dark:text-slate-300 min-w-[65px]">
-                  {showSalary ? 'Show Salary' : 'Hide Salary'}
-                </span>
-              </div>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                  {job.opportunityType === 'INTERNSHIP' ? 'Stipend/Month (Part-Time)' : 'Salary/Month (Part-Time)'}
-                </label>
-                <input
-                  type="text"
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none shadow-2xs"
-                  value={stipendPartTime}
-                  onChange={e => setStipendPartTime(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                  {job.opportunityType === 'INTERNSHIP' ? 'Stipend/Month (Full-Time)' : 'Salary/Month (Full-Time)'}
-                </label>
-                <input
-                  type="text"
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none shadow-2xs"
-                  value={stipendFullTime}
-                  onChange={e => setStipendFullTime(e.target.value)}
-                />
-              </div>
-
-              {job.opportunityType === 'INTERNSHIP' && (
-                <div>
-                  <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Duration (Internship)</label>
-                  <input
-                    type="text"
-                    className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none shadow-2xs"
-                    value={duration}
-                    onChange={e => setDuration(e.target.value)}
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Joining Month</label>
-                <input
-                  type="text"
-                  list="edit-joining-month-options"
-                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none shadow-2xs"
-                  placeholder="e.g. Immediate, May 2026, Next Month"
-                  value={joiningMonth}
-                  onChange={e => setJoiningMonth(e.target.value)}
-                />
-                <datalist id="edit-joining-month-options">
-                  <option value="Immediate" />
-                  <option value="Within 15 Days" />
-                  <option value="Within 1 Month" />
-                  <option value="Next Month" />
-                  <option value="January" />
-                  <option value="February" />
-                  <option value="March" />
-                  <option value="April" />
-                  <option value="May" />
-                  <option value="June" />
-                  <option value="July" />
-                  <option value="August" />
-                  <option value="September" />
-                  <option value="October" />
-                  <option value="November" />
-                  <option value="December" />
-                </datalist>
-              </div>
-            </div>
-          </div>
-
-          {/* SECTION 4: Description & Selection Process */}
-          <div className="bg-slate-50/80 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-700 rounded-none p-5 space-y-4">
-            <h4 className="text-xs font-headline font-bold tracking-wider text-[#0F7A55] dark:text-[#7FD8C4] border-b border-slate-200 dark:border-slate-800 pb-2 flex items-center gap-2">
-              <Calendar className="w-4 h-4" /> Description & Recruitment Process
-            </h4>
-
-            <div>
-              <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Opportunity Summary *</label>
-              <textarea
-                rows="3"
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none shadow-2xs"
-                value={jobDesc}
-                onChange={e => setJobDesc(e.target.value)}
-                required
-              ></textarea>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Role & Responsibilities *</label>
-              <textarea
-                rows="3"
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none shadow-2xs"
-                value={roleResponsibilities}
-                onChange={e => setRoleResponsibilities(e.target.value)}
-                required
-              ></textarea>
-            </div>
-
-            {/* Selection Rounds */}
-            <div className="space-y-3 pt-2">
-              <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300">Selection Process Rounds</label>
-              <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none p-4 space-y-3">
-                <div className="space-y-2">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      className="bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none font-sans font-medium"
-                      placeholder="Round Title"
-                      value={newRoundName}
-                      onChange={e => setNewRoundName(e.target.value)}
-                    />
-                    <input
-                      type="text"
-                      className="md:col-span-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none font-sans font-medium"
-                      placeholder="Round description details"
-                      value={newRoundDesc}
-                      onChange={e => setNewRoundDesc(e.target.value)}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddRound}
-                    className="px-3.5 py-1.5 bg-[#023836] hover:bg-[#03443F] text-white font-headline font-bold rounded-none text-xs shadow-2xs cursor-pointer"
-                  >
-                    Add Round
-                  </button>
-                </div>
-
-                {rounds.length === 0 ? (
-                  <p className="text-[10px] text-slate-600 dark:text-slate-400 font-sans font-medium">No rounds added.</p>
-                ) : (
-                  <div className="space-y-2 max-h-40 overflow-y-auto custom-scrollbar">
-                    {rounds.map((round, idx) => (
-                      <div key={idx} className="flex items-start justify-between p-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-none">
-                        <div className="space-y-0.5">
-                          <span className="text-[9px] font-headline font-bold text-[#0F7A55] dark:text-[#7FD8C4]">Round #{round.roundNumber}</span>
-                          <h5 className="text-xs font-headline font-bold text-[#023836] dark:text-slate-100">{round.name}</h5>
-                          <p className="text-[11px] text-slate-700 dark:text-slate-300 font-sans font-medium">{round.description}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveRound(idx)}
-                          className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-none text-rose-700 dark:text-rose-400 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* SECTION 5: Listing Duration */}
-          <div className="bg-slate-50/80 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-700 rounded-none p-5 space-y-4">
-            <h4 className="text-xs font-headline font-bold tracking-wider text-[#0F7A55] dark:text-[#7FD8C4] border-b border-slate-200 dark:border-slate-800 pb-2 flex items-center gap-2">
-              <Clock className="w-4 h-4" /> Listing Duration Settings
-            </h4>
-            <div>
-              <label className="block text-[10px] font-headline font-bold tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Active Time (Days) *</label>
-              <input
-                type="number"
-                min="1"
-                step="1"
-                required
-                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-none px-3.5 py-2 text-xs font-sans font-medium text-[#023836] dark:text-slate-100 focus:border-[#03443F] focus:outline-none shadow-2xs"
-                value={activeDays}
-                onChange={e => {
-                  const val = parseInt(e.target.value, 10);
-                  if (isNaN(val) || val < 1) {
-                    setActiveDays('');
-                  } else {
-                    setActiveDays(val);
-                  }
-                }}
+        <Section
+          id="edit-section-prereqs"
+          icon={ListChecks}
+          title="Candidate Prerequisites"
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Field id="edit-workMode" label="Type of Job" required>
+              <SelectControl
+                id="edit-workMode"
+                aria-label="Type of job"
+                value={workMode}
+                onChange={setWorkMode}
+                options={withCurrent(WORK_MODE_OPTIONS, workMode)}
               />
-            </div>
+            </Field>
+
+            <Field id="edit-preferredEducation" label="Preferred Education">
+              <input
+                id="edit-preferredEducation"
+                type="text"
+                list="edit-education-options"
+                value={preferredEducation}
+                onChange={(e) => setPreferredEducation(e.target.value)}
+                placeholder="e.g. Any Graduate / Postgraduate"
+                className={controlClass(false)}
+              />
+              <datalist id="edit-education-options">
+                {EDUCATION_OPTIONS.map((option) => (
+                  <option key={option} value={option} />
+                ))}
+              </datalist>
+            </Field>
+
+            <Field id="edit-desiredExperience" label="Desired Experience" required>
+              <SelectControl
+                id="edit-desiredExperience"
+                aria-label="Desired experience"
+                value={desiredExperience}
+                onChange={setDesiredExperience}
+                options={withCurrent(EXPERIENCE_OPTIONS, desiredExperience)}
+              />
+            </Field>
           </div>
 
-          {/* SECTION 6: Screening Questions */}
-          <div id="edit-job-screening" className="bg-slate-50/80 dark:bg-slate-900/60 border border-slate-300 dark:border-slate-700 rounded-none p-5 space-y-4">
-            <ScreeningQuestionBuilder
-              questions={screeningQuestions}
-              onChange={(next) => {
-                setScreeningQuestions(next);
-                setScreeningError(null);
+          <div id="edit-job-skills" className="flex flex-col gap-3 border-t border-[#EEF0F3] pt-4">
+            <SkillSearch
+              requirements={reqs}
+              noun="job"
+              label="Required Stacks & Rating Thresholds"
+              placeholder="Search and add a skill..."
+              onAdd={(skillName) => {
+                setReqs((prev) => [...prev, { skillName, minRating: NEW_SKILL_LEVEL }]);
+                setReqsError('');
               }}
             />
-            {screeningError && (
-              <p role="alert" className="text-xs font-sans font-medium text-rose-600">{screeningError}</p>
+
+            {reqs.length === 0 ? (
+              <div className={`rounded-[10px] border border-dashed ${reqsError ? 'border-[#DC2626]' : 'border-[#D5D9E0]'} px-4 py-5 text-center text-[13px] ${MUTED}`}>
+                No skills specified yet. Search above to add the skills this role requires.
+              </div>
+            ) : (
+              <div className="flex flex-col rounded-[12px] border border-[#E4E6EA]">
+                {reqs.map((r, index) => (
+                  <SkillRequirementCard
+                    key={r.skillName}
+                    requirement={r}
+                    first={index === 0}
+                    token={token}
+                    onLevel={(level) => updateReqRating(r.skillName, level)}
+                    onRemove={() => setReqs((prev) => prev.filter((item) => item.skillName !== r.skillName))}
+                  />
+                ))}
+              </div>
             )}
+            {reqsError && <FieldError id="edit-reqs-error">{reqsError}</FieldError>}
+          </div>
+        </Section>
+
+        <Section
+          id="edit-section-pay"
+          icon={DollarSign}
+          title="Compensation & Schedule"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-[10px] border border-[#E4E6EA] bg-[#F4F8F6] px-4 py-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[#023836]">Candidate {payTitle} Visibility</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                    showSalary ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#E5E7EB] text-[#374151]'
+                  }`}
+                >
+                  {showSalary ? 'Visible' : 'Hidden'}
+                </span>
+              </div>
+              <span className={`text-[13px] ${MUTED}`}>
+                {showSalary
+                  ? `Candidates will see the posted ${payWord} on the job post.`
+                  : `Candidates will see “${payTitle} Undisclosed” instead of numbers.`}
+              </span>
+            </div>
+            <Switch
+              checked={showSalary}
+              onChange={setShowSalary}
+              label={`Show ${payWord} to candidates`}
+            />
           </div>
 
-          {/* Action Row */}
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/80 p-4 rounded-none">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="px-4 py-2 text-xs font-headline font-bold text-slate-700 dark:text-slate-300 hover:text-[#023836] dark:hover:text-slate-100 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-none cursor-pointer transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 text-xs font-headline font-bold text-white bg-[#023836] hover:bg-[#03443F] border border-[#03443F] rounded-none shadow-2xs cursor-pointer active:scale-95 transition-all disabled:opacity-50"
-            >
-              {saving ? 'Saving updates...' : 'Save Updates'}
-            </button>
-          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field id="edit-stipendPartTime" label={`${payTitle}/Month (Part-Time)`}>
+              <input
+                id="edit-stipendPartTime"
+                type="text"
+                value={stipendPartTime}
+                onChange={(e) => setStipendPartTime(e.target.value)}
+                placeholder="e.g. 15,000"
+                className={controlClass(false)}
+              />
+            </Field>
 
-        </form>
-      </div>
-    </div>
+            <Field id="edit-stipendFullTime" label={`${payTitle}/Month (Full-Time)`}>
+              <input
+                id="edit-stipendFullTime"
+                type="text"
+                value={stipendFullTime}
+                onChange={(e) => setStipendFullTime(e.target.value)}
+                placeholder="e.g. 25,000"
+                className={controlClass(false)}
+              />
+            </Field>
+
+            {job.opportunityType === 'INTERNSHIP' && (
+              <Field id="edit-duration" label="Duration (Internship)">
+                <input
+                  id="edit-duration"
+                  type="text"
+                  value={duration}
+                  onChange={(e) => setDuration(e.target.value)}
+                  placeholder="e.g. 6 Months"
+                  className={controlClass(false)}
+                />
+              </Field>
+            )}
+
+            <Field id="edit-joiningMonth" label="Joining Month">
+              <SelectControl
+                id="edit-joiningMonth"
+                aria-label="Joining month"
+                value={joiningMonth}
+                onChange={setJoiningMonth}
+                options={withCurrent(JOINING_OPTIONS, joiningMonth)}
+              />
+            </Field>
+          </div>
+        </Section>
+
+        <Section
+          id="edit-section-process"
+          icon={Calendar}
+          title="Description & Recruitment Process"
+        >
+          <Field id="edit-jobDesc" label="Opportunity Summary" required>
+            <textarea
+              id="edit-jobDesc"
+              rows={3}
+              required
+              value={jobDesc}
+              onChange={(e) => setJobDesc(e.target.value)}
+              className={controlClass(false, 'min-h-[92px] px-3 py-2.5 leading-relaxed')}
+            />
+          </Field>
+
+          <Field id="edit-roleResponsibilities" label="Role & Responsibilities" required>
+            <textarea
+              id="edit-roleResponsibilities"
+              rows={3}
+              required
+              value={roleResponsibilities}
+              onChange={(e) => setRoleResponsibilities(e.target.value)}
+              className={controlClass(false, 'min-h-[92px] px-3 py-2.5 leading-relaxed')}
+            />
+          </Field>
+
+          <div className="flex flex-col gap-3 border-t border-[#EEF0F3] pt-4">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[13px] font-semibold text-[#023836]">Selection Process Rounds</span>
+              <span className={`text-xs ${MUTED}`}>Stages applicants move through after applying.</span>
+            </div>
+
+            <div className="flex flex-col gap-3 rounded-[10px] border border-[#E4E6EA] bg-[#F8FBFA] p-3.5 sm:p-4">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <input
+                  type="text"
+                  placeholder="Round title"
+                  aria-label="Round title"
+                  value={newRoundName}
+                  onChange={(e) => {
+                    setNewRoundName(e.target.value);
+                    if (roundError) setRoundError('');
+                  }}
+                  className={controlClass(false, 'h-10 px-3')}
+                />
+                <input
+                  type="text"
+                  placeholder="Round description details"
+                  aria-label="Round description"
+                  value={newRoundDesc}
+                  onChange={(e) => {
+                    setNewRoundDesc(e.target.value);
+                    if (roundError) setRoundError('');
+                  }}
+                  className={`sm:col-span-2 ${controlClass(false, 'h-10 px-3')}`}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleAddRound}
+                  className={`${SECONDARY_BUTTON} h-9 px-3 text-[13px]`}
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  Add round
+                </button>
+                {roundError && <FieldError id="edit-round-error">{roundError}</FieldError>}
+              </div>
+
+              {rounds.length === 0 ? (
+                <p className={`m-0 text-[13px] ${MUTED}`}>No rounds added yet.</p>
+              ) : (
+                <div className="flex max-h-48 flex-col gap-2 overflow-y-auto">
+                  {rounds.map((round, idx) => (
+                    <div
+                      key={`${round.roundNumber}-${idx}`}
+                      className="flex items-start justify-between gap-3 rounded-[10px] border border-[#E4E6EA] bg-white px-3.5 py-2.5"
+                    >
+                      <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="text-xs font-semibold text-[#0F7A55]">Round {round.roundNumber}</span>
+                        <span className="text-sm font-semibold text-[#023836]">{round.name}</span>
+                        <p className={`m-0 text-[13px] ${MUTED}`}>{round.description}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveRound(idx)}
+                        aria-label={`Remove round ${round.roundNumber}`}
+                        className="shrink-0 rounded-[6px] p-1.5 text-[#B91C1C] transition-colors hover:bg-[#FEF2F2]"
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </Section>
+
+        <Section
+          id="edit-section-duration"
+          icon={Clock}
+          title="Listing Duration Settings"
+        >
+          <Field id="edit-activeDays" label="Active Time" required hint="How many days the listing stays open.">
+            <AddonInput
+              id="edit-activeDays"
+              suffix="days"
+              type="number"
+              min="1"
+              step="1"
+              required
+              value={activeDays}
+              onChange={(e) => {
+                const val = parseInt(e.target.value, 10);
+                if (Number.isNaN(val) || val < 1) {
+                  setActiveDays('');
+                } else {
+                  setActiveDays(val);
+                }
+              }}
+            />
+          </Field>
+        </Section>
+
+        <Section
+          id="edit-job-screening"
+          icon={HelpCircle}
+          title="Candidate Screening Questions"
+          intro="Optional questions candidates must answer before applying."
+        >
+          <ScreeningEditor
+            questions={screeningQuestions}
+            onChange={(next) => {
+              setScreeningQuestions(next);
+              setScreeningError(null);
+            }}
+          />
+          {screeningError && <FieldError id="edit-screening-error">{screeningError}</FieldError>}
+        </Section>
+      </form>
+    </Dialog>
   );
+}
+
+export default function EditJobModal({ job, token, onClose, onUpdate }) {
+  if (!job) return null;
+  return <EditJobForm key={job.id} job={job} token={token} onClose={onClose} onUpdate={onUpdate} />;
 }

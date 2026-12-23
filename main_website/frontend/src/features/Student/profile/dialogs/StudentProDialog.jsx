@@ -37,8 +37,18 @@ function FreePlanCard({ isPro, freePlan, studentAllowance }) {
   const freeFeatures = [
     'Skill tests & verified scores',
     `Top ${FREE_PLAN_JOB_LIMIT} matched jobs & top ${FREE_PLAN_GIG_LIMIT} gigs`,
-    jobLimit !== null ? `${applyLimitLine(jobLimit, 'job application', 'job applications')} (${jobUsed}/${jobLimit} used)` : 'Apply, pitch & track interviews',
-    ...(gigLimit !== null ? [`${applyLimitLine(gigLimit, 'gig pitch', 'gig pitches')} (${gigUsed}/${gigLimit} used)`] : [])
+    jobLimit !== null
+      ? isPro
+        ? `${applyLimitLine(jobLimit, 'job application', 'job applications')} included`
+        : `${applyLimitLine(jobLimit, 'job application', 'job applications')} (${jobUsed}/${jobLimit} used)`
+      : 'Apply, pitch & track interviews',
+    ...(gigLimit !== null
+      ? [
+          isPro
+            ? `${applyLimitLine(gigLimit, 'gig pitch', 'gig pitches')} included`
+            : `${applyLimitLine(gigLimit, 'gig pitch', 'gig pitches')} (${gigUsed}/${gigLimit} used)`
+        ]
+      : [])
   ];
 
   return (
@@ -117,19 +127,24 @@ export default function StudentProDialog({ token, user, profile, notice = '', on
   }, [buying, onClose]);
 
   const offers = Array.isArray(status?.offers) ? status.offers : [];
+  const currentPlans = Array.isArray(status?.currentPlans) ? status.currentPlans : [];
+  const activePlanCodes = new Set(currentPlans.map((p) => p.planType).filter(Boolean));
+  const activePlanLabels = [...new Set(currentPlans.map((p) => p.label).filter(Boolean))];
   const isPro = status ? Boolean(status.isPremium) : profile?.plan === 'PREMIUM';
   const walletBalance = Math.max(0, Number(status?.walletBalance ?? 0));
   const proUntil = isPro ? status?.planExpiresAt || null : null;
   const proForLife = Boolean(status && isPro && !proUntil);
+  const activePlanDisplay = activePlanLabels.length > 0
+    ? activePlanLabels.join(' + ')
+    : profile?.activePlanLabel || 'Student Pro';
 
   const subtitle = proForLife
     ? 'Every job and gig is open to you, for life.'
     : proUntil
-      ? `Active until ${formatLongDate(proUntil)} — choosing any plan below extends your Pro access.`
+      ? `Active until ${formatLongDate(proUntil)} — extending below adds time onto this date and increases your applications.`
       : 'Choose any plan below to continue with instant Razorpay checkout (and apply a coupon code).';
 
   const totalCards = 1 + offers.length;
-  const featuredIndex = offers.length > 1 ? offers.length - 1 : 0;
   const gridCols = totalCards <= 2
     ? 'grid-cols-1 md:grid-cols-2'
     : totalCards === 3
@@ -164,7 +179,7 @@ export default function StudentProDialog({ token, user, profile, notice = '', on
                 <div>
                   <h2 id={titleId} className="m-0 text-[18px] leading-snug text-[#023836]">
                     <span className="font-bold">
-                      {isPro ? 'You’re on Student Pro' : 'Upgrade to Student Pro'}
+                      {isPro ? `You’re on ${activePlanDisplay}` : 'Upgrade to Student Pro'}
                     </span>
                   </h2>
                   <p className={`m-0 text-[13px] ${MUTED}`}>{subtitle}</p>
@@ -214,21 +229,26 @@ export default function StudentProDialog({ token, user, profile, notice = '', on
                 <div className={`grid gap-4 ${gridCols}`}>
                   <FreePlanCard isPro={isPro} freePlan={status?.freePlan} studentAllowance={status?.studentAllowance} />
 
-                  {offers.map((offer, index) => {
-                    const isFeatured = index === featuredIndex && offers.length > 1;
+                  {offers.map((offer) => {
+                    const isActivePlan = activePlanCodes.has(offer.planType);
                     const features = studentPlanFeatures(offer);
                     const lengthBadge = offer.durationMonths ? planLengthText(offer.durationMonths, 'STUDENT') : 'Lifetime';
+                    const ctaLabel = isPro
+                      ? offer.durationMonths
+                        ? `Extend +${lengthBadge}`
+                        : 'Upgrade to Lifetime'
+                      : `Buy ${offer.label}`;
 
                     return (
                       <article
                         key={offer.planType}
                         className={`relative flex flex-col justify-between gap-4 overflow-hidden rounded-[14px] bg-white p-5 transition-all duration-200 ${
-                          isFeatured
+                          isActivePlan
                             ? 'border-2 border-[#0F7A55] shadow-[0_14px_34px_-22px_rgba(15,122,85,0.45)]'
                             : 'border border-[#E4E6EA] shadow-[0_10px_28px_-24px_rgba(2,56,54,0.35)] hover:border-[#CBD5E1]'
                         }`}
                       >
-                        {isFeatured && (
+                        {isActivePlan && (
                           <span
                             aria-hidden="true"
                             className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#E18EFF_0%,#707BFA_45%,#0167F6_100%)]"
@@ -243,9 +263,9 @@ export default function StudentProDialog({ token, user, profile, notice = '', on
                                 {lengthBadge}
                               </span>
                             </div>
-                            {isFeatured && (
-                              <span className="shrink-0 rounded-full bg-[#E3F1EE] px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-[#023836]">
-                                Best value
+                            {isActivePlan && (
+                              <span className="shrink-0 rounded-full bg-[#0F7A55] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wide text-white">
+                                Active
                               </span>
                             )}
                           </div>
@@ -272,7 +292,7 @@ export default function StudentProDialog({ token, user, profile, notice = '', on
                           onClick={() => setBuying(offer)}
                           className="inline-flex h-10 w-full items-center justify-between gap-2 rounded-[8px] bg-[#023836] px-4 font-(family-name:--font-headline) text-xs font-semibold leading-none text-white transition-colors hover:bg-[#03443F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F7A55]"
                         >
-                          <span>Buy {offer.label}</span>
+                          <span>{ctaLabel}</span>
                           <ArrowRight className="size-4" aria-hidden="true" />
                         </button>
                       </article>

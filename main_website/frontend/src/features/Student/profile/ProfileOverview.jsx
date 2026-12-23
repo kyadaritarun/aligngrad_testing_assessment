@@ -688,7 +688,7 @@ export default function ProfileOverview({ data, user, sectionItems, scrollTarget
                   <h2 id="setup-title" className="m-0 text-[18px] leading-snug">
                     <span className={`${HEADING_FONT} font-bold ${INK}`}>Finish setting up your profile</span>
                   </h2>
-                  <p className={`m-0 ${BODY}`}>Jobs, skill tests, courses and gigs unlock once both steps are done. The intro video can wait until you apply.</p>
+                  <p className={`m-0 ${BODY}`}>Jobs, skill tests, courses, gigs and mentors unlock once both steps are done. The intro video can wait until you apply.</p>
                 </div>
               </div>
               <ol className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">
@@ -775,21 +775,26 @@ export default function ProfileOverview({ data, user, sectionItems, scrollTarget
               )}
             </section>
 
-            <section className={`${CARD} flex items-center justify-between gap-3 px-5 py-[18px]`}>
-              <span className="flex items-center gap-3">
-                <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-[12px] text-white ${GRADIENT}`}>
-                  <Sparkles className="size-5" />
-                </span>
-                <span className="flex flex-col">
-                  <span className={`font-bold ${INK}`}>Plan: {isPremium ? 'Student Pro' : 'Free'}</span>
-                  <span className={MUTED}>
-                    {!isPremium ? 'See what Student Pro adds' : data?.planExpiresAt ? `Every job and gig is open to you until ${formatLongDate(data.planExpiresAt)}` : 'Every job and gig is open to you'}
+            <section className={`${CARD} flex flex-col gap-3 overflow-hidden p-4 sm:p-5`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center rounded-[12px] text-white ${GRADIENT}`}>
+                    <Sparkles className="size-5" />
                   </span>
-                </span>
-              </span>
-              <button type="button" onClick={() => onAction('pro')} className={`${isPremium ? SECONDARY : PRIMARY} ${SMALL} shrink-0`}>
-                {isPremium ? 'Details' : 'Upgrade'}
-              </button>
+                  <div className="min-w-0 flex-1">
+                    <span className={`block text-[12.5px] font-medium ${MUTED}`}>Current plan</span>
+                    <span className={`block break-words text-[15px] font-bold leading-snug ${INK}`}>
+                      {isPremium ? (data?.activePlanLabel || 'Student Pro') : 'Free'}
+                    </span>
+                  </div>
+                </div>
+                <button type="button" onClick={() => onAction('pro')} className={`${isPremium ? SECONDARY : PRIMARY} ${SMALL} shrink-0`}>
+                  {isPremium ? 'Details' : 'Upgrade'}
+                </button>
+              </div>
+              <p className={`m-0 text-[13.5px] leading-relaxed ${MUTED}`}>
+                {!isPremium ? 'See what Student Pro adds' : data?.planExpiresAt ? `Every job and gig is open to you until ${formatLongDate(data.planExpiresAt)}` : 'Every job and gig is open to you'}
+              </p>
             </section>
             {onSaveProfile && <ShareProfileCard data={data} onSaveProfile={onSaveProfile} onNotify={onNotify} />}
           </aside>

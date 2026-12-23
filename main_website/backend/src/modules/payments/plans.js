@@ -90,6 +90,29 @@ function premiumAfterPurchase(user, durationMonths, now = new Date()) {
   return { plan: 'PREMIUM', planExpiresAt: addMonths(current.premium ? current.expiresAt : now, durationMonths) };
 }
 
+/** A user's paid plans that still count now: [{ planType, label, paidAt, validUntil }], newest first. */
+async function activePlansForUser(db, userId, now = new Date()) {
+  const [orders, packages] = await Promise.all([
+    db.paymentTransaction.findMany({ where: { userId, status: 'PAID' }, orderBy: { createdAt: 'desc' } }),
+    listPackages()
+  ]);
+  return orders
+    .filter((order) => !order.validUntil || new Date(order.validUntil) > now)
+    .map((order) => ({
+      planType: order.planType,
+      label: packages.find((pkg) => pkg.code === order.planType)?.label || order.planType,
+      paidAt: order.paidAt || order.updatedAt,
+      validUntil: order.validUntil || null
+    }));
+}
+
+/** Human-readable active paid plan label (e.g. "STUDENT_PREMIUM"), falling back cleanly when legacy-granted. */
+async function activePlanLabelForUser(db, userId, now = new Date(), fallback = 'Student Pro') {
+  const plans = await activePlansForUser(db, userId, now);
+  const uniqueLabels = [...new Set(plans.map((p) => p.label).filter(Boolean))];
+  return uniqueLabels.length > 0 ? uniqueLabels.join(' + ') : fallback;
+}
+
 /** "₹2,500" for an amount in paise. */
 function formatInr(paise) {
   return `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -97,5 +120,5 @@ function formatInr(paise) {
 
 module.exports = {
   FREE_RECRUITER, FREE_STUDENT, listPackages, getPackage, grantsOf, toOffer, offersForRole, offerForRole, formatInr,
-  addMonths, premiumState, premiumAfterPurchase
+  addMonths, premiumState, premiumAfterPurchase, activePlansForUser, activePlanLabelForUser
 };

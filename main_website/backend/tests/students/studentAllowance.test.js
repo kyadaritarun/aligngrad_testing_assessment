@@ -95,3 +95,91 @@ test('active Student Pro package adds allowance (or grants unlimited when null) 
   assert.deepStrictEqual(active.gigApply, { limit: null, used: 1 }); // unlimited
   assert.strictEqual((await checkJobApplyAllowance(prisma, studentUser.id, studentProfile.id)).ok, true);
 });
+
+test('stacked Student Pro wallet/paid purchase keeps allowance valid until extended planExpiresAt', async () => {
+  const crypto = require('crypto');
+  const env = require('../../src/config/env');
+  env.RAZORPAY_KEY_ID = 'rzp_test';
+  env.RAZORPAY_KEY_SECRET = 'secret';
+
+  const u = await prisma.user.create({
+    data: { email: 'stack.limit@student.example', password: 'x', role: 'STUDENT', regNo: 'CAN778', emailVerified: true }
+  });
+  const p = await prisma.profile.create({
+    data: { userId: u.id, name: 'Stack Test Student', email: 'stack.limit@student.example', skills: [] }
+  });
+
+  await prisma.package.create({
+    data: {
+      code: 'STUDENT_STACK_3M',
+      role: 'STUDENT',
+      label: 'Starter 3M',
+      amount: 29900,
+      currency: 'INR',
+      purchasable: true,
+      active: true,
+      premium: true,
+      durationMonths: 3,
+      jobApplyLimit: 10,
+      gigApplyLimit: 5
+    }
+  });
+  await prisma.package.create({
+    data: {
+      code: 'STUDENT_STACK_6M',
+      role: 'STUDENT',
+      label: 'Pro 6M',
+      amount: 69900,
+      currency: 'INR',
+      purchasable: true,
+      active: true,
+      premium: true,
+      durationMonths: 6,
+      jobApplyLimit: 25,
+      gigApplyLimit: 15
+    }
+  });
+  invalidate('packages:');
+
+  const buyOrder = async (code) => {
+    const orderId = `order_stack_${crypto.randomBytes(4).toString('hex')}`;
+    const pkg = await prisma.package.findUnique({ where: { code } });
+    await prisma.paymentTransaction.create({
+      data: {
+        userId: u.id,
+        orderId,
+        amount: pkg.amount,
+        currency: 'INR',
+        planType: code,
+        status: 'CREATED',
+        grants: {
+          premium: true,
+          jobApplyLimit: pkg.jobApplyLimit,
+          gigApplyLimit: pkg.gigApplyLimit,
+          durationMonths: pkg.durationMonths
+        }
+      }
+    });
+    const sig = crypto.createHmac('sha256', env.RAZORPAY_KEY_SECRET).update(`${orderId}|pay_${orderId}`).digest('hex');
+    const r = fakeRes();
+    await payments.verifyPayment({ user: { id: u.id, role: 'STUDENT' }, body: { razorpay_order_id: orderId, razorpay_payment_id: `pay_${orderId}`, razorpay_signature: sig } }, r);
+    assert.strictEqual(r.statusCode, 200);
+    return { orderId, res: r.body };
+  };
+
+  const first = await buyOrder('STUDENT_STACK_6M');
+  const firstExpiry = new Date(first.res.planExpiresAt);
+
+  const second = await buyOrder('STUDENT_STACK_3M');
+  const secondExpiry = new Date(second.res.planExpiresAt);
+  assert.ok(secondExpiry > firstExpiry);
+
+  const secondTx = await prisma.paymentTransaction.findUnique({ where: { orderId: second.orderId } });
+  assert.strictEqual(new Date(secondTx.validUntil).getTime(), secondExpiry.getTime());
+
+  // Fast-forward just past firstExpiry: Order 1 expired, Order 2 must still provide Pro limits (1 free + 25? no: 1 free + 10 from Order 2)!
+  const afterFirstEnds = new Date(firstExpiry.getTime() + 60 * 1000);
+  const laterAllowance = await studentAllowance(prisma, u.id, p.id, afterFirstEnds);
+  assert.deepStrictEqual(laterAllowance.jobApply, { limit: 11, used: 0 });
+  assert.deepStrictEqual(laterAllowance.gigApply, { limit: 6, used: 0 });
+});

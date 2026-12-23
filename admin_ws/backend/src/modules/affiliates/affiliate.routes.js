@@ -6,6 +6,7 @@ const { reviewAffiliateSchema, reviewWithdrawalSchema } = require('./affiliate.v
 const router = express.Router();
 
 router.get('/', controller.listAffiliates);
+router.get('/signups', controller.listAffiliateSignups);
 router.get('/withdrawals', controller.listWithdrawals);
 router.get('/:id', controller.getAffiliateDetails);
 router.patch('/:id/review', validate(reviewAffiliateSchema), controller.reviewAffiliate);

@@ -138,6 +138,7 @@ export const adminApi = {
 
   // Affiliate Partner KYC & Payout Management
   getAffiliates: () => strict(getJson('/affiliates')),
+  getAffiliateSignups: () => strict(getJson('/affiliates/signups')),
   getAffiliateDetails: (id) => strict(getJson(`/affiliates/${encodeURIComponent(id)}`)),
   reviewAffiliate: (id, action, rejectionReason) =>
     strict(patchJson(`/affiliates/${encodeURIComponent(id)}/review`, { action, rejectionReason })),

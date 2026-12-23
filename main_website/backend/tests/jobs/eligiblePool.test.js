@@ -23,6 +23,10 @@ test('counts only candidates who clear every gating bar', () => {
   const result = summarizePool([{ skillName: 'SQL', minRating: 7 }, { skillName: 'Python', minRating: 6 }], profiles, quiz);
   assert.strictEqual(result.eligible, 2);
   assert.strictEqual(result.total, 5);
+  assert.deepStrictEqual(result.requirements.map((r) => ({ skillName: r.skillName, eligible: r.eligible })), [
+    { skillName: 'SQL', eligible: 2 },
+    { skillName: 'Python', eligible: 5 }
+  ]);
   assert.deepStrictEqual(result.bestRelaxation, { skillName: 'SQL', from: 7, to: 6, adds: 1 });
 });
 
@@ -34,6 +38,7 @@ test('soft skills or skills without bank questions only need to be on the profil
   );
   assert.strictEqual(result.eligible, 1, 'only the candidate with both skills, whatever the score');
   assert.deepStrictEqual(result.requirements.map((r) => r.gates), [false, false]);
+  assert.deepStrictEqual(result.requirements.map((r) => r.eligible), [1, 2]);
   assert.strictEqual(result.bestRelaxation, null);
 });
 
@@ -70,4 +75,5 @@ test('a gig counts its own (untested) skills against the candidate\'s self-ratin
   assert.strictEqual(gig.eligible, 1);
   assert.deepStrictEqual(gig.bestRelaxation, { skillName: 'A2A', from: 6, to: 5, adds: 1 });
   assert.strictEqual(gig.requirements[0].gates, false, 'still reported as having no test');
+  assert.strictEqual(gig.requirements[0].eligible, 1);
 });

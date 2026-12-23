@@ -265,7 +265,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
       
       if (wasComplete === false && complete === true) {
         // The profile just reached the unlock level; stay on the Profile page and say so.
-        setAlertConfig({ message: `Your profile is ${PLATFORM_UNLOCK_PERCENT}% complete, so jobs, tests, courses and gigs are unlocked.`, type: 'success' });
+        setAlertConfig({ message: `Your profile is ${PLATFORM_UNLOCK_PERCENT}% complete, so jobs, tests, courses, gigs and mentors are unlocked.`, type: 'success' });
       }
       setWasComplete(complete);
 
@@ -363,7 +363,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
       if (!res.ok) {
         return { ok: false, error: body.error || 'Your changes couldn’t be saved. Please try again.' };
       }
-      applyProfile({ ...body, plan: profile?.plan, planExpiresAt: profile?.planExpiresAt ?? null });
+      applyProfile({ ...body, plan: profile?.plan, planExpiresAt: profile?.planExpiresAt ?? null, activePlanLabel: profile?.activePlanLabel ?? null });
       refreshJobs().catch((err) => console.error('[profile] Could not refresh job matches:', err));
       return { ok: true };
     } catch (err) {
@@ -457,7 +457,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
     { id: 'progress', icon: ClipboardList, label: 'Your Job Progress', locked: !isComplete },
     { id: 'courses', icon: GraduationCap, label: 'Courses', locked: !isComplete },
     { id: 'gigs', icon: Zap, label: 'Gigs Marketplace', locked: !isComplete },
-    { id: 'mentors', icon: Users, label: 'Find Mentors', locked: false },
+    { id: 'mentors', icon: Users, label: 'Find Mentors', locked: !isComplete },
     { id: 'referrals', icon: Gift, label: 'Referral bonus', locked: !isComplete },
     { id: 'support', icon: LifeBuoy, label: 'Help & support', locked: false },
   ];
@@ -726,7 +726,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
                   <span>Mandatory Profile Setup Incomplete</span>
                 </div>
                 <p className="text-slate-800 dark:text-slate-200 font-sans">
-                  To unlock Dashboard, Opportunities, Your Tests, Job Progress, Courses, and Gigs Marketplace, please finish your profile:
+                  To unlock Dashboard, Opportunities, Your Tests, Job Progress, Courses, Gigs Marketplace, and Find Mentors, please finish your profile:
                 </p>
                 <ul className="list-disc pl-5 space-y-1 font-sans font-semibold text-slate-900 dark:text-slate-100">
                   {!hasGeneralInfo && <li>Fill in About you on Your Profile (name, username, short intro, date of birth, mobile number, email and gender)</li>}

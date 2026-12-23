@@ -51,7 +51,7 @@ function gigSkillGaps(requirements, profile) {
  * @returns {{
  *   eligible: number,
  *   total: number,
- *   requirements: Array<{ skillName: string, minRating: number, gates: boolean }>,
+ *   requirements: Array<{ skillName: string, minRating: number, gates: boolean, eligible: number }>,
  *   bestRelaxation: { skillName: string, from: number, to: number, adds: number } | null
  * }}
  */
@@ -60,9 +60,20 @@ function summarizePool(requirements, profiles, quizSkills, { forGig = false } = 
   let eligible = 0;
   // Candidates who miss exactly one bar, and only by one point, per skill.
   const oneBelow = new Map();
+  // Candidates failing each individual skill requirement (lower-cased name -> count).
+  const missingBySkill = new Map();
 
   for (const profile of profiles) {
     const missing = forGig ? gigSkillGaps(requirements, profile) : getMissingRequirements(job, skillMapOf(profile), quizSkills);
+    if (missing.length > 0) {
+      const seenMissing = new Set();
+      for (const gap of missing) {
+        const key = String(gap.skillName || '').toLowerCase();
+        if (!key || seenMissing.has(key)) continue;
+        seenMissing.add(key);
+        missingBySkill.set(key, (missingBySkill.get(key) || 0) + 1);
+      }
+    }
     if (missing.length === 0) {
       eligible += 1;
     } else if (missing.length === 1) {
@@ -84,7 +95,12 @@ function summarizePool(requirements, profiles, quizSkills, { forGig = false } = 
   return {
     eligible,
     total: profiles.length,
-    requirements: requirements.map(({ skillName, minRating }) => ({ skillName, minRating, gates: gatesApplying(skillName, quizSkills) })),
+    requirements: requirements.map(({ skillName, minRating }) => ({
+      skillName,
+      minRating,
+      gates: gatesApplying(skillName, quizSkills),
+      eligible: profiles.length - (missingBySkill.get(String(skillName || '').toLowerCase()) || 0)
+    })),
     bestRelaxation
   };
 }
