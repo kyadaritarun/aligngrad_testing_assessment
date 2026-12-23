@@ -1,17 +1,16 @@
-import { ArrowUpDown, FileText, Mail, UserRound } from 'lucide-react';
+import { ArrowUpDown, Eye, EyeOff, FileText, Mail, Phone, UserRound } from 'lucide-react';
 import { SelectControl } from '../../components/AccountControls';
-import { MUTED } from '../../components/accountStyles';
+import { MUTED, avatarTint } from '../../components/accountStyles';
 import { formatLongDate, formatShortDate } from '../../../../utils/format';
 import { PAGE_SIZES, locationOf, matchBand, stageLabel } from '../jobsData';
-import { ContactToggle } from '../../components/ContactReveal';
 import ActiveStatusBadge from '../../components/ActiveStatusBadge';
-import { useContactReveal } from '../../components/useContactReveal';
+import { usePageContactReveals } from '../../components/useContactReveal';
 
 const MATCH_COLOUR = {
-  high: 'text-[#17794F]',
-  mid: 'text-[#B26A00]',
-  low: 'text-[#C4551A]',
-  poor: 'text-[#B3261E]',
+  high: 'bg-[#E4F4EC] text-[#17794F]',
+  mid: 'bg-[#FBF1DC] text-[#B26A00]',
+  low: 'bg-[#FFF1E8] text-[#C4551A]',
+  poor: 'bg-[#FDECEA] text-[#B3261E]',
   none: 'text-[#6B7280]'
 };
 
@@ -115,39 +114,48 @@ function Pagination({ page, pages, pageSize, total, onPage, onPageSize }) {
  * last column holds Manage (kept from the previous page) and View profile, and stays
  * pinned to the right edge when the table scrolls. `rows` is the current page only.
  */
-/** The Email and Phone cells of one row: masked until the eye is pressed (useContactReveal). */
-function ContactCells({ row, token }) {
-  const s = row.student || {};
-  const contact = useContactReveal(row.student, { token, jobId: row.job?.id });
+/** Combined Email & Phone cell for one row: revealed via the Contact header eye. */
+function ContactCell({ contact }) {
   return (
-    <>
-      <td className={`${TD} ${MUTED}`}>
-        <div className="flex items-center gap-1">
+    <td className={`${TD} ${MUTED}`}>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-1.5">
+          <Mail className="size-3.5 shrink-0" aria-hidden="true" />
           {contact.email ? (
             contact.shown ? (
-              <a href={`mailto:${contact.email}`} title={contact.email} className={`inline-flex max-w-[200px] items-center gap-1.5 rounded-[4px] hover:text-[#0F7A55] hover:underline ${FOCUS}`}>
-                <Mail className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{contact.email}</span>
+              <a href={`mailto:${contact.email}`} title={contact.email} className={`max-w-[180px] truncate rounded-[4px] hover:text-[#0F7A55] hover:underline ${FOCUS}`}>
+                {contact.email}
               </a>
             ) : (
-              <span className="inline-flex max-w-[200px] items-center gap-1.5">
-                <Mail className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{contact.email}</span>
-              </span>
+              <span className="max-w-[180px] truncate">{contact.email}</span>
             )
           ) : (
-            '—'
+            <span>—</span>
           )}
-          <ContactToggle contact={contact} name={s.name || 'the candidate'} compact />
         </div>
-        {contact.error && <span role="alert" className="block whitespace-normal text-[12px] text-[#B42318]">{contact.error}</span>}
-      </td>
-      <td className={`${TD} ${MUTED}`}>{contact.phone ? (contact.shown ? <a href={`tel:${contact.phone.replace(/\s+/g, '')}`} className="hover:underline">{contact.phone}</a> : contact.phone) : '—'}</td>
-    </>
+        <div className="flex items-center gap-1.5">
+          <Phone className="size-3.5 shrink-0" aria-hidden="true" />
+          {contact.phone ? (
+            contact.shown ? (
+              <a href={`tel:${contact.phone.replace(/\s+/g, '')}`} className={`rounded-[4px] hover:text-[#0F7A55] hover:underline ${FOCUS}`}>
+                {contact.phone}
+              </a>
+            ) : (
+              <span>{contact.phone}</span>
+            )
+          ) : (
+            <span>—</span>
+          )}
+        </div>
+        {contact.error && <span role="alert" className="whitespace-normal text-[12px] text-[#B42318]">{contact.error}</span>}
+      </div>
+    </td>
   );
 }
 
 export default function ApplicationsTable({ rows, total, page, pages, pageSize, onPage, onPageSize, sortBy, onSort, showJob, resumeBusyId, onProfile, onManage, onResume, empty, token }) {
+  const { contactFor, hasRevealable, allShown, bulkBusy, toggleAll } = usePageContactReveals(rows, { token });
+
   return (
     <section aria-labelledby="applicants-title" className="overflow-hidden rounded-[12px] border border-[#E4E6EA] bg-white">
       <h2 id="applicants-title" className="sr-only">
@@ -159,19 +167,35 @@ export default function ApplicationsTable({ rows, total, page, pages, pageSize, 
             <tr>
               <SortHeader label="Match %" keys={['MATCH_DESC', 'MATCH_ASC']} sortBy={sortBy} onSort={onSort} center />
               <SortHeader label="Applied on" keys={['DATE_DESC', 'DATE_ASC']} sortBy={sortBy} onSort={onSort} />
-              <SortHeader label="Name" keys={['NAME_ASC', 'NAME_DESC']} sortBy={sortBy} onSort={onSort} ascendingFirst />
-              <th scope="col" className={TH}>Email</th>
-              <th scope="col" className={TH}>Phone</th>
+              <SortHeader label="Candidate" keys={['NAME_ASC', 'NAME_DESC']} sortBy={sortBy} onSort={onSort} ascendingFirst />
+              <th scope="col" className={TH}>
+                <div className="inline-flex items-center gap-1.5">
+                  <span>Contact</span>
+                  {hasRevealable && (
+                    <button
+                      type="button"
+                      onClick={toggleAll}
+                      disabled={bulkBusy}
+                      aria-pressed={allShown}
+                      aria-label={allShown ? 'Hide all contact details' : 'Show all contact details'}
+                      title={allShown ? 'Hide all contact details' : 'Show all contact details'}
+                      className={`inline-flex items-center justify-center rounded-[6px] p-1 text-[#0F7A55] transition-colors hover:bg-[#E3F1EE] hover:text-[#0B5E41] disabled:opacity-50 ${FOCUS}`}
+                    >
+                      {allShown ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                    </button>
+                  )}
+                </div>
+              </th>
               <th scope="col" className={TH}>Location</th>
               <th scope="col" className={TH}>Status</th>
               <th scope="col" className={TH}>Resume</th>
-              <th scope="col" className={`${TH} ${STICKY}`}>Manage · Profile</th>
+              <th scope="col" className={`${TH} ${STICKY} text-right`}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={9} className="p-0">
+                <td colSpan={8} className="p-0">
                   {empty}
                 </td>
               </tr>
@@ -188,25 +212,40 @@ export default function ApplicationsTable({ rows, total, page, pages, pageSize, 
                           —
                         </span>
                       ) : (
-                        <span className={`text-base font-bold tracking-[-0.01em] ${MATCH_COLOUR[matchBand(row.score)]}`}>{row.score}%</span>
+                        <span className={`inline-flex items-center rounded-[8px] px-2.5 py-1 text-[13px] font-bold tabular-nums tracking-[-0.01em] ${MATCH_COLOUR[matchBand(row.score)]}`}>
+                          {row.score}%
+                        </span>
                       )}
                     </td>
-                    <td className={`${TD} ${MUTED}`} title={formatLongDate(row.app.createdAt)}>
+                    <td className={`${TD} font-medium text-[#023836]`} title={formatLongDate(row.app.createdAt)}>
                       {formatShortDate(row.app.createdAt) || '—'}
                     </td>
                     <td className={`${TD} whitespace-normal`}>
-                      <div className="flex min-w-[170px] flex-col">
-                        <button type="button" onClick={() => onProfile(row)} disabled={!row.student} className={`self-start rounded-[4px] text-left font-semibold text-[#023836] hover:text-[#0F7A55] disabled:hover:text-[#023836] ${FOCUS}`}>
-                          {name}
+                      <div className="flex min-w-[200px] items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => onProfile(row)}
+                          disabled={!row.student}
+                          aria-label={`View ${name}'s profile`}
+                          className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-bold ${avatarTint(name)} ${FOCUS}`}
+                        >
+                          {s.profilePic ? <img src={s.profilePic} alt="" className="size-full object-cover" /> : name.charAt(0).toUpperCase()}
                         </button>
-                        {s.username && <span className={`text-xs ${MUTED}`}>@{s.username}</span>}
-                        <ActiveStatusBadge lastActiveAt={s.lastActiveAt} className="mt-1 self-start" />
-                        {showJob && <span className="mt-0.5 self-start rounded-[6px] bg-[#E3F1EE] px-1.5 py-px text-[11px] font-semibold text-[#0F7A55]">{row.job.title}</span>}
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <button type="button" onClick={() => onProfile(row)} disabled={!row.student} className={`self-start rounded-[4px] text-left font-semibold text-[#023836] hover:text-[#0F7A55] disabled:hover:text-[#023836] ${FOCUS}`}>
+                            {name}
+                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {s.username && <span className={`text-xs ${MUTED}`}>@{s.username}</span>}
+                            <ActiveStatusBadge lastActiveAt={s.lastActiveAt} />
+                          </div>
+                          {showJob && <span className="mt-0.5 self-start rounded-[6px] bg-[#E3F1EE] px-1.5 py-px text-[11px] font-semibold text-[#0F7A55]">{row.job.title}</span>}
+                        </div>
                       </div>
                     </td>
-                    <ContactCells row={row} token={token} />
-                    <td className={TD}>
-                      <span className="block max-w-[150px] truncate" title={location}>
+                    <ContactCell contact={contactFor(row)} />
+                    <td className={`${TD} whitespace-normal`}>
+                      <span className="block max-w-[140px] leading-snug text-[#023836]" title={location}>
                         {location || <span className={MUTED}>—</span>}
                       </span>
                     </td>
@@ -229,7 +268,7 @@ export default function ApplicationsTable({ rows, total, page, pages, pageSize, 
                       </button>
                     </td>
                     <td className={`${TD} ${STICKY}`}>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => onManage(row)}

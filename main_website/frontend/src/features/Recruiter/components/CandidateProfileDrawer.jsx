@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
-import { X, Video, Play, Mail, Phone, Globe, Calendar, Briefcase, FolderGit2, GraduationCap, Award, FileText, Star, Link, ExternalLink, Check, Sparkles, ArrowUpDown, Lock } from 'lucide-react';
+import { X, Video, Play, Mail, Phone, Globe, Calendar, Briefcase, FolderGit2, GraduationCap, Award, FileText, Star, Link, ExternalLink, Check, Sparkles, ArrowUpDown, Lock, IdCard, Copy } from 'lucide-react';
 import ResumePdfTemplate from '../../../components/ResumePdfTemplate';
 import SideDrawer from './SideDrawer';
 import { openResumePdfInNewTab } from '../../../services/resumePdf';
@@ -90,6 +90,19 @@ export default function CandidateProfileDrawer({ candidate, onClose, job, token 
   const [generatingResume, setGeneratingResume] = useState(false);
   const [sortByRelevance, setSortByRelevance] = useState(true);
   const [selectedProjVideo, setSelectedProjVideo] = useState(null);
+  const [copiedUsername, setCopiedUsername] = useState(false);
+  const copyTimerRef = useRef(null);
+  useEffect(() => () => clearTimeout(copyTimerRef.current), []);
+
+  const copyUsername = () => {
+    const handle = candidate?.username ? `@${candidate.username}` : '';
+    if (!handle || !navigator.clipboard?.writeText) return;
+    navigator.clipboard.writeText(handle).then(() => {
+      setCopiedUsername(true);
+      clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedUsername(false), 1500);
+    }).catch(() => {});
+  };
   const templateId = `candidate-resume-template-${candidate?.id || candidate?._id || 'view'}`;
 
   const targetRequirements = useMemo(() => job?.requirements || [], [job?.requirements]);
@@ -207,23 +220,39 @@ export default function CandidateProfileDrawer({ candidate, onClose, job, token 
       onClose={onClose}
       header={
         <div className="flex min-w-0 items-center gap-3.5">
-          <div className={`flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full text-lg font-semibold ${avatarTint(candidate.name)}`}>
+          <div className={`flex size-14 sm:size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white ring-1 ring-[#D5D9E0] text-lg font-semibold ${avatarTint(candidate.name)}`}>
             {candidate.profilePic ? (
               <img src={candidate.profilePic} alt="Profile" className="w-full h-full object-cover" />
             ) : (
               <span>{candidate.name?.charAt(0) || 'C'}</span>
             )}
           </div>
-          <div className="min-w-0">
+          <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="m-0 text-xl leading-tight text-[#023836]">
-                <span className="font-bold">{candidate.name}</span>
-              </h3>
-              <span className="rounded-[6px] bg-[#E3F1EE] px-2 py-0.5 text-[11px] font-semibold text-[#0F7A55]">Candidate Dossier</span>
+              <span className="inline-flex items-center gap-1.5 rounded-[6px] bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#475569]">
+                <IdCard className="size-3.5 text-[#64748B]" aria-hidden="true" />
+                CANDIDATE DOSSIER
+              </span>
+              <ActiveStatusBadge lastActiveAt={candidate.lastActiveAt} />
+              <ProfileBadges badges={candidate.badges} />
             </div>
-            {candidate.username && <p className="m-0 mt-0.5 text-[13px] font-semibold text-[#0F7A55]">@{candidate.username}</p>}
-            <ActiveStatusBadge lastActiveAt={candidate.lastActiveAt} showRelative className="mt-1" />
-            <ProfileBadges badges={candidate.badges} className="mt-1.5" />
+            <h3 className="m-0 text-xl leading-tight text-[#023836]">
+              <span className="font-bold">{candidate.name}</span>
+            </h3>
+            {candidate.username && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[13.5px] font-semibold text-[#0F7A55]">@{candidate.username}</span>
+                <button
+                  type="button"
+                  onClick={copyUsername}
+                  aria-label={copiedUsername ? 'Username copied' : `Copy @${candidate.username}`}
+                  title={copiedUsername ? 'Copied!' : 'Copy username'}
+                  className="inline-flex items-center justify-center rounded-[4px] p-0.5 text-[#64748B] transition-colors hover:bg-[#F4F8F6] hover:text-[#0F7A55] cursor-pointer"
+                >
+                  {copiedUsername ? <Check className="size-3.5 text-[#0F7A55]" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       }
