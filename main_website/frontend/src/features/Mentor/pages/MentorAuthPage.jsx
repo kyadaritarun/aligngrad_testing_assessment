@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -210,10 +210,17 @@ export default function MentorAuthPage({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => navigateHome('/')}
+            onClick={() => navigateHome('/mentor')}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-outline-variant hover:bg-surface-container transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5 text-primary" />
+            <span>Mentor Overview</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateHome('/')}
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-outline-variant hover:bg-surface-container transition-colors cursor-pointer"
+          >
             <span>Home</span>
           </button>
           <ThemeToggle theme={theme} toggleTheme={toggleTheme} />

@@ -35,6 +35,7 @@ const AffiliateApplyPage = lazyPage(() => import('../features/Affiliate/pages/Af
 const AffiliateAuthPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateAuthPage'));
 const AffiliateDashboardPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateDashboardPage'));
 const AffiliateJoinGatewayPage = lazyPage(() => import('../features/Affiliate/pages/AffiliateJoinGatewayPage'));
+const MentorLandingPage = lazyPage(() => import('../features/Mentor/pages/MentorLandingPage'));
 const MentorAuthPage = lazyPage(() => import('../features/Mentor/pages/MentorAuthPage'));
 const MentorLayout = lazyPage(() => import('../features/Mentor/pages/MentorLayout'));
 
@@ -250,7 +251,10 @@ export default function App() {
     return <AffiliateJoinGatewayPage theme={theme} toggleTheme={toggleTheme} />;
   }
 
-  // Dedicated public Mentor Portal auth (sign in / create account)
+  // Dedicated public Mentor Portal landing page & auth routes
+  if (!token && (currentPath === '/mentor' || currentPath === '/mentor/')) {
+    return <MentorLandingPage theme={theme} toggleTheme={toggleTheme} />;
+  }
   if (!token && isUnderPath(currentPath, '/mentor')) {
     const initialMode = currentPath.includes('signup') ? 'signup' : 'login';
     return (
