@@ -1,137 +1,205 @@
-import RecruiterIcon from './RecruiterIcon';
-import AccountIcon from './AccountIcon';
-import alignGradLogo from '../../../assets/landing/aligngrad-logo.png';
-import { BRAND_GRADIENT, BRAND_GRADIENT_X, BRAND_GRADIENT_Y } from './accountStyles';
+import {
+  Briefcase,
+  Building2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  CreditCard,
+  LayoutDashboard,
+  LifeBuoy,
+  Lock,
+  LogOut,
+  Menu,
+  PlusCircle,
+  Users,
+  X,
+  Zap,
+} from 'lucide-react';
 
-// Landing-page greens: the logo's wordmark teal for active text, green for icons,
-// and a light pine tint behind the active item. The marker bar keeps the logo mark's gradient.
-const PINE = 'text-[#003833]';
-const ACTIVE_ROW = 'border border-[#7FD8C4]/60 bg-[#E3F1EE]';
+// Map legacy icon keys from RecruiterLayout navItems to Student-style outline Lucide icons.
+const NAV_ICONS = {
+  'table-columns': LayoutDashboard,
+  briefcase: Briefcase,
+  users: Users,
+  plus: PlusCircle,
+  bolt: Zap,
+  building: Building2,
+  'file-invoice': CreditCard,
+  'circle-question': LifeBuoy,
+};
 
 // Below md the sidebar is a slide-in drawer and always shows labels; `collapsed`
 // only changes the desktop rail (256px ↔ 80px), so these classes are md: only.
 const whenCollapsed = (collapsed, classes) => (collapsed ? classes : '');
 
 function NavButton({ item, active, collapsed, onClick }) {
+  const Icon = NAV_ICONS[item.icon] || LayoutDashboard;
+  const hasSubItems = Array.isArray(item.subItems) && item.subItems.length > 0;
   const lockedHint = `${item.label} unlocks after your company is approved`;
+
   return (
     <button
       type="button"
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
+      aria-disabled={item.locked ? true : undefined}
       aria-label={item.locked ? `${item.label} (locked)` : item.label}
       title={item.locked ? lockedHint : collapsed ? item.label : undefined}
-      className={`group relative flex w-full items-center gap-3 rounded-[8px] px-3 py-2 text-left text-base leading-6 transition-colors ${whenCollapsed(collapsed, 'md:justify-center md:px-0')} ${
-        active ? `${ACTIVE_ROW} ${PINE}` : 'border border-transparent text-slate-500 hover:bg-[#F1F7F5] hover:text-[#023836]'
-      }`}
+      className={`group relative flex w-full cursor-pointer items-center justify-between rounded-none px-3.5 py-2.5 text-left font-headline text-xs sm:text-sm transition-all duration-150 ${whenCollapsed(collapsed, 'md:justify-center md:px-0')} ${
+        active && !hasSubItems
+          ? 'bg-[#0F7A55] font-bold text-white shadow-xs'
+          : active && hasSubItems
+            ? 'border-l-2 border-[#0F7A55] bg-[#E3F1EE] font-bold text-[#0F7A55]'
+            : 'font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+      } ${item.locked ? 'cursor-not-allowed opacity-40 hover:bg-transparent' : ''}`}
     >
-      {/* Active marker: a thin bar in the logo gradient. */}
-      {active && <span aria-hidden="true" className={`absolute inset-y-2 left-0 w-[3px] rounded-full ${BRAND_GRADIENT_Y}`} />}
-      {/* 24px line box around the 16px glyph gives the design's 40px rows */}
-      <span className="w-5 shrink-0 text-center leading-6">
-        <RecruiterIcon name={item.icon} className={active ? 'text-[#0F7A55]' : 'group-hover:text-[#0F7A55]'} />
-      </span>
-      <span className={`min-w-0 flex-1 truncate text-sm leading-5 ${active ? 'font-bold' : 'font-medium'} ${whenCollapsed(collapsed, 'md:hidden')}`}>{item.label}</span>
-      {item.locked && <RecruiterIcon name="lock" className={`text-[10px] text-slate-300 ${whenCollapsed(collapsed, 'md:absolute md:right-2 md:top-1.5 md:text-[8px]')}`} />}
-      {item.dot && (
+      <div className="flex min-w-0 items-center gap-3">
+        <Icon className={`h-[18px] w-[18px] shrink-0 transition-transform duration-200 ${active ? '' : 'group-hover:scale-110'}`} />
+        <span className={`truncate text-left ${whenCollapsed(collapsed, 'md:hidden')}`}>{item.label}</span>
+      </div>
+
+      <div className={`ml-auto flex shrink-0 items-center gap-1.5 ${whenCollapsed(collapsed, 'md:hidden')}`}>
+        {item.dot && (
+          <span
+            role="img"
+            aria-label={item.dot}
+            title={item.dot}
+            className={`size-2 shrink-0 rounded-full ${active ? 'bg-amber-300' : 'bg-[#D97706]'}`}
+          />
+        )}
+        {item.locked && <Lock className="h-3.5 w-3.5 opacity-60" />}
+        {!item.locked && hasSubItems && (
+          <span className="p-0.5 text-slate-500 transition-colors group-hover:text-[#0F7A55]">
+            {active ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </span>
+        )}
+      </div>
+
+      {collapsed && item.dot && (
         <span
           role="img"
           aria-label={item.dot}
           title={item.dot}
-          className={`size-2 shrink-0 rounded-full bg-[#D97706] ${whenCollapsed(collapsed, 'md:absolute md:right-2.5 md:top-2')}`}
+          className={`hidden size-2 rounded-full md:absolute md:right-2 md:top-2 md:block ${active ? 'bg-amber-300' : 'bg-[#D97706]'}`}
         />
-      )}
-      {!item.locked && item.subItems && (
-        <RecruiterIcon name={active ? 'chevron-up' : 'chevron-down'} className={`text-[10px] text-slate-400 ${whenCollapsed(collapsed, 'md:hidden')}`} />
       )}
     </button>
   );
 }
 
-function GroupLabel({ collapsed, className = '', children }) {
-  return (
-    <>
-      <div className={`px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-slate-400 ${className} ${whenCollapsed(collapsed, 'md:hidden')}`}>{children}</div>
-      {collapsed && <div aria-hidden="true" className={`mx-3 hidden border-t border-slate-100 md:block ${className ? 'my-2' : 'mb-2'}`} />}
-    </>
-  );
-}
-
 /**
- * Recruiter portal sidebar (design: design/AlignGrad - CompanyProfile.html; "Account"
- * group from design/Company profile & verification-html).
- * Desktop: fixed rail, 256px open (default) or 80px icons-only after the arrow is
- * clicked; the layout moves <main> with it so nothing is covered. Mobile: drawer.
+ * Recruiter portal sidebar styled to match StudentLayout/SidebarNavItem geometry
+ * while preserving the Recruiter green palette and responsive desktop rail.
  */
-export default function RecruiterSidebar({ navItems, activeItemId, onNavigate, company, user, onLogout, open, onOpen, onClose, collapsed, onToggleCollapsed }) {
+export default function RecruiterSidebar({
+  navItems,
+  activeItemId,
+  onNavigate,
+  company,
+  user,
+  onLogout,
+  open,
+  onOpen,
+  onClose,
+  collapsed,
+  onToggleCollapsed,
+}) {
   const displayName = company?.name || user?.name || user?.email || 'Recruiter';
 
   return (
     <>
       {/* Mobile top bar */}
-      <div className="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between bg-white px-4 md:hidden">
-        <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-[2px] ${BRAND_GRADIENT_X}`} />
-        <img src={alignGradLogo} alt="AlignGrad" className="h-8 w-auto" />
-        <button type="button" onClick={onOpen} aria-label="Open menu" className="rounded-[8px] p-2 text-lg text-slate-500 hover:bg-slate-50 hover:text-[#023836]">
-          <RecruiterIcon name="bars" />
+      <div className="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 md:hidden">
+        <div className="flex items-center">
+          <img src="/a_g_logo.webp" alt="AlignGrad" className="h-9 w-auto object-contain" />
+        </div>
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label="Open menu"
+          className="cursor-pointer p-2 text-slate-600 transition-colors hover:text-[#023836]"
+        >
+          <Menu className="h-6 w-6" />
         </button>
       </div>
 
-      {open && <div className="fixed inset-0 z-40 bg-slate-950/40 md:hidden" onClick={onClose} aria-hidden="true" />}
+      {open && <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={onClose} aria-hidden="true" />}
 
       <aside
         aria-label="Sidebar"
-        className={`fixed left-0 top-0 z-50 flex h-screen w-64 flex-col border-r border-slate-200 bg-white transition-[transform,width] duration-300 ease-out md:translate-x-0 ${
+        className={`fixed left-0 top-0 z-50 flex h-screen w-64 flex-col border-r border-slate-200 bg-white px-3 py-6 transition-[transform,width] duration-300 ease-out md:translate-x-0 ${
           collapsed ? 'md:w-20' : 'md:w-64'
         } ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className={`flex items-center justify-between gap-2 border-b border-slate-100 p-6 ${whenCollapsed(collapsed, 'md:flex-col md:px-3 md:py-5')}`}>
-          {/* Collapsed: only the mark at the left of the logo shows. */}
-          <img src={alignGradLogo} alt="AlignGrad" className={`h-8 w-auto ${whenCollapsed(collapsed, 'md:w-[30px] md:object-cover md:object-left')}`} />
-          <button type="button" onClick={onClose} aria-label="Close menu" className="rounded-[8px] p-1.5 text-base text-slate-400 hover:bg-slate-50 hover:text-[#023836] md:hidden">
-            <RecruiterIcon name="xmark" />
+        {/* Header: expanded below md always, collapsible on md+ */}
+        <div className={`mb-8 flex items-center justify-between px-1 ${whenCollapsed(collapsed, 'md:hidden')}`}>
+          <div className="flex min-w-0 flex-col gap-1">
+            <img src="/a_g_logo.webp" alt="AlignGrad" className="h-10 w-auto self-start object-contain pl-1" />
+            <p className="px-1 font-headline text-[11px] font-medium text-slate-500">Recruiter Dashboard</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close menu"
+            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-[#023836] md:hidden"
+          >
+            <X className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={onToggleCollapsed}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label="Collapse sidebar"
             aria-expanded={!collapsed}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="hidden size-8 shrink-0 items-center justify-center rounded-[8px] border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50 hover:text-[#023836] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F7A55] md:flex"
+            title="Collapse sidebar"
+            className="hidden size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition-colors hover:bg-slate-100 hover:text-[#023836] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F7A55] md:flex"
           >
-            <AccountIcon name={collapsed ? 'chevron-right' : 'chevron-left'} size={16} strokeWidth={2} />
+            <ChevronLeft className="h-4 w-4" />
           </button>
         </div>
 
-        <nav aria-label="Recruiter hub" className={`flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden p-4 ${whenCollapsed(collapsed, 'md:px-3')}`}>
-          <GroupLabel collapsed={collapsed}>Recruiter hub</GroupLabel>
-          {navItems.map((item, index) => {
+        {collapsed && (
+          <div className="mb-8 hidden w-full flex-col items-center gap-3 md:flex">
+            <img src="/a_g_l_Background_Removed.png" alt="AlignGrad" className="h-9 w-auto object-contain" />
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-label="Expand sidebar"
+              aria-expanded={false}
+              title="Expand sidebar"
+              className="flex size-8 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 shadow-xs transition-colors hover:bg-slate-100 hover:text-[#023836] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F7A55]"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Navigation list */}
+        <nav aria-label="Recruiter hub" className="custom-scrollbar flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-1">
+          {navItems.map((item) => {
             const active = activeItemId === item.id;
-            // Items with a `group` (e.g. "Account") get a section label above the first of them.
-            const startsGroup = item.group && item.group !== navItems[index - 1]?.group;
+            const hasSubItems = Array.isArray(item.subItems) && item.subItems.length > 0;
             return (
-              <div key={item.id} className="flex flex-col gap-1">
-                {startsGroup && (
-                  <GroupLabel collapsed={collapsed} className="mt-4">
-                    {item.group}
-                  </GroupLabel>
-                )}
+              <div key={item.id} className="flex flex-col">
                 <NavButton item={item} active={active} collapsed={collapsed} onClick={() => onNavigate(item.id)} />
-                {active && item.subItems && !item.locked && (
-                  <div className={`ml-[22px] flex flex-col gap-0.5 border-l border-slate-200 pl-3 ${whenCollapsed(collapsed, 'md:hidden')}`}>
+                {active && hasSubItems && !item.locked && (
+                  <div className={`mt-1 ml-3.5 flex flex-col space-y-1 border-l-2 border-[#0F7A55] py-1 pl-2.5 ${whenCollapsed(collapsed, 'md:hidden')}`}>
                     {item.subItems.map((sub) => {
                       const subActive = item.activeSubId === sub.id;
                       return (
                         <button
                           key={sub.id}
                           type="button"
-                          onClick={() => item.onSubItemClick(sub.id)}
+                          onClick={() => item.onSubItemClick?.(sub.id)}
                           aria-current={subActive ? 'page' : undefined}
-                          className={`rounded-[8px] px-3 py-1.5 text-left text-[13px] leading-5 transition-colors ${
-                            subActive ? `bg-[#E3F1EE] font-bold ${PINE}` : 'font-medium text-slate-500 hover:bg-[#F1F7F5] hover:text-[#023836]'
+                          className={`flex w-full cursor-pointer items-center gap-2.5 rounded-none px-3 py-2 text-left font-headline text-xs transition-all duration-150 ${
+                            subActive
+                              ? 'bg-[#0F7A55] font-bold text-white shadow-xs'
+                              : 'font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                           }`}
                         >
-                          {sub.label}
+                          <span className={`h-1.5 w-1.5 shrink-0 rounded-none ${subActive ? 'bg-white' : 'bg-slate-400'}`} />
+                          <span className="truncate">{sub.label}</span>
                         </button>
                       );
                     })}
@@ -142,30 +210,35 @@ export default function RecruiterSidebar({ navItems, activeItemId, onNavigate, c
           })}
         </nav>
 
-        <div className={`border-t border-slate-100 p-4 ${whenCollapsed(collapsed, 'md:px-3')}`}>
+        {/* Flush bottom company profile & logout footer */}
+        <div className="mt-auto border-t border-slate-200 px-1 pt-4">
           <div
             title={collapsed ? displayName : undefined}
-            className={`flex items-center gap-2.5 rounded-[12px] border border-slate-100 bg-slate-50 p-3 ${whenCollapsed(collapsed, 'md:justify-center md:border-0 md:bg-transparent md:p-0')}`}
+            className={`flex items-center gap-3 px-2.5 ${whenCollapsed(collapsed, 'md:justify-center md:px-0')}`}
           >
             <div
-              className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[8px] font-bold ${
-                company?.logoUrl ? 'border border-[#E4E6EA] bg-white' : `text-white ${BRAND_GRADIENT}`
+              className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full font-bold ${
+                company?.logoUrl ? 'border border-slate-200 bg-white' : 'bg-[#E3F1EE] text-[#0F7A55]'
               }`}
             >
-              {company?.logoUrl ? <img src={company.logoUrl} alt="" className="size-full object-contain p-0.5" /> : displayName.charAt(0).toUpperCase()}
+              {company?.logoUrl ? (
+                <img src={company.logoUrl} alt="" className="size-full object-contain p-0.5" />
+              ) : (
+                displayName.charAt(0).toUpperCase()
+              )}
             </div>
             <div className={`min-w-0 flex-1 ${whenCollapsed(collapsed, 'md:hidden')}`}>
               <p className="truncate text-sm font-bold text-[#023836]">{displayName}</p>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Recruiter</p>
+              <p className="truncate text-xs uppercase tracking-wider text-slate-500">Recruiter</p>
             </div>
             <button
               type="button"
               onClick={onLogout}
               aria-label="Log out"
               title="Log out"
-              className={`flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-red-500 transition-colors hover:bg-red-50 ${whenCollapsed(collapsed, 'md:hidden')}`}
+              className={`flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-red-500 transition-colors hover:bg-red-50 ${whenCollapsed(collapsed, 'md:hidden')}`}
             >
-              <RecruiterIcon name="right-from-bracket" />
+              <LogOut className="h-[18px] w-[18px]" aria-hidden="true" />
             </button>
           </div>
           {collapsed && (
@@ -174,9 +247,9 @@ export default function RecruiterSidebar({ navItems, activeItemId, onNavigate, c
               onClick={onLogout}
               aria-label="Log out"
               title="Log out"
-              className="mt-3 hidden w-full cursor-pointer items-center justify-center rounded-[8px] py-2 text-red-500 transition-colors hover:bg-red-50 md:flex"
+              className="mt-3 hidden size-10 w-full cursor-pointer items-center justify-center rounded-xl text-red-500 transition-colors hover:bg-red-50 md:flex"
             >
-              <RecruiterIcon name="right-from-bracket" />
+              <LogOut className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
         </div>

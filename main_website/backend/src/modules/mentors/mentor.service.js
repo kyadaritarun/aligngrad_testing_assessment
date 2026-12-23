@@ -627,6 +627,7 @@ async function listStudentMentorships(studentUserId) {
         profession: mp?.profession || '',
         organization: mp?.organization || '',
         experienceYears: mp?.experienceYears || 0,
+        sessionFormat: mp?.sessionFormat || '1:1 Online',
         avatarUrl: mp?.avatarUrl || '',
         linkedinUrl: mp?.linkedinUrl || '',
         email: r.status === 'ACCEPTED' ? (mu?.email || '') : '',

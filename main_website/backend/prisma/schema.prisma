@@ -182,6 +182,7 @@ model Job {
   stipendFullTime      String?
   duration             String?
   roleResponsibilities String?
+  shiftTimings         String?
   location             String?
   locationUrl          String?
   edited               Boolean?      @default(false)

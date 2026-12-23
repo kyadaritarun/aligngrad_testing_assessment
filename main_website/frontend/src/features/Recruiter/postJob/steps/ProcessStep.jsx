@@ -88,18 +88,6 @@ export default function ProcessStep({ form }) {
             className={controlClass(errors.description, 'resize-y px-3 py-2.5 leading-relaxed')}
           />
         </Field>
-        <Field id="responsibilities" label="Day-to-day responsibilities" required error={errors.responsibilities} hint="One per line. Candidates see each on its own line.">
-          <textarea
-            id="responsibilities"
-            rows={5}
-            maxLength={5000}
-            value={v.responsibilities}
-            placeholder={'Clean and combine data from spreadsheets\nBuild weekly dashboards'}
-            onChange={(event) => setField('responsibilities', event.target.value)}
-            {...errorProps('responsibilities', errors.responsibilities)}
-            className={controlClass(errors.responsibilities, 'resize-y px-3 py-2.5 leading-relaxed')}
-          />
-        </Field>
       </div>
 
       <Rounds rounds={v.rounds} onChange={(rounds) => setField('rounds', rounds)} />

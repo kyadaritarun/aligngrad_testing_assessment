@@ -51,6 +51,7 @@ export default function CandidatePreview({ values: v, company }) {
           <Pill>{v.hours}</Pill>
           {v.opportunityType === 'INTERNSHIP' && <Pill>{['Internship', durationLine(v)].filter(Boolean).join(' · ')}</Pill>}
           <Pill>{v.workMode}</Pill>
+          {v.shiftTimings.trim() && <Pill>{v.shiftTimings.trim()}</Pill>}
           <Pill>{v.showSalary ? payLine(v) : `${meta.pay} Undisclosed`}</Pill>
           <Pill>{capitalised(joiningLine(v))}</Pill>
         </div>
@@ -79,6 +80,24 @@ export default function CandidatePreview({ values: v, company }) {
         <div className="flex flex-col gap-1.5 border-t border-[#EEF0F3] pt-3.5">
           <span className="font-semibold">About the job</span>
           <span className={`break-words ${firstLine ? 'text-[#334155]' : MUTED}`}>{firstLine || 'Add a description in the Hiring process step.'}</span>
+          {v.responsibilities.trim() && (
+            <div className="mt-1 flex flex-col gap-1">
+              <span className="text-xs font-semibold text-[#023836]">Role &amp; responsibilities</span>
+              <ul className="m-0 flex list-disc flex-col gap-0.5 pl-4 text-xs text-[#334155]">
+                {v.responsibilities
+                  .trim()
+                  .split('\n')
+                  .map((line) => line.replace(/^[\s•*-]+/, '').trim())
+                  .filter(Boolean)
+                  .slice(0, 3)
+                  .map((line, i) => (
+                    <li key={i} className="break-words">
+                      {line}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
           <span className={`text-[13px] ${MUTED}`}>
             {roundNames.length ? `${roundNames.length} round${roundNames.length === 1 ? '' : 's'}: ${roundNames.join(', then ')}` : 'No selection rounds'}
             {' · '}

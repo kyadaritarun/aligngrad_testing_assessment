@@ -565,7 +565,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
   };
   useEffect(scrollToTop, [activeTab]);
   useEffect(() => {
-    if (alertConfig && !['profile', 'opportunities', 'gigs', 'tests', 'courses', 'support'].includes(activeTab)) scrollToTop();
+    if (alertConfig && !['profile', 'opportunities', 'gigs', 'tests', 'courses', 'support', 'careerGoal'].includes(activeTab)) scrollToTop();
     // Only a new alert should scroll; tab changes are handled above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertConfig]);
@@ -859,7 +859,12 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
             )}
 
             {activeTab === 'careerGoal' && (
-              <CareerGoalPage token={token} onSaved={() => fetchProfileAndJobs({ silent: true })} onTakeTest={openTest} />
+              <CareerGoalPage
+                token={token}
+                onSaved={() => fetchProfileAndJobs({ silent: true })}
+                onTakeTest={openTest}
+                onNotify={(message, type = 'warning') => setAlertConfig({ message, type })}
+              />
             )}
 
             {activeTab === 'mentors' && (

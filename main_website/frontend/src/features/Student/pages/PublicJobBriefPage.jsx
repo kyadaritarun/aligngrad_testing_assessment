@@ -30,6 +30,7 @@ function JobView({ job }) {
   const chips = [kindText(job), job.workMode].filter(Boolean);
   const facts = [
     ['Openings', job.openings],
+    ['Shift timings', job.shiftTimings],
     ['Experience', job.desiredExperience],
     ['Education', job.preferredEducation],
     ['Duration', job.opportunityType === 'INTERNSHIP' ? job.duration : ''],
@@ -102,7 +103,7 @@ function JobView({ job }) {
             </Section>
           )}
           {tasks.length > 0 && (
-            <Section title="What you’ll do">
+            <Section title="Role & responsibilities">
               <ul className={`m-0 flex list-disc flex-col gap-1 pl-5 ${BODY}`}>
                 {tasks.map((task, index) => (
                   <li key={index} className="break-words">

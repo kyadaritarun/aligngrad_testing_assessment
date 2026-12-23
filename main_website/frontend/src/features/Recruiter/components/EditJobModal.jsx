@@ -5,7 +5,7 @@ import { Details, LockedNote } from '../companyProfile/components/ui';
 import { EDUCATION_OPTIONS, EXPERIENCE_OPTIONS, JOINING_OPTIONS, NEW_SKILL_LEVEL, WORK_MODE_OPTIONS, levelLabel } from '../postJob/constants';
 import ScreeningEditor from '../postJob/components/ScreeningEditor';
 import { AddonInput, Field, Switch, TextButton } from '../postJob/components/ui';
-import { LevelBar, SkillSearch } from '../postJob/steps/SkillsStep';
+import { LevelBar, ShiftTimingsField, SkillSearch } from '../postJob/steps/SkillsStep';
 import useEligiblePool from '../postJob/useEligiblePool';
 import { FieldError, SelectControl, Spinner } from './AccountControls';
 import { CARD, MUTED, PRIMARY_BUTTON, SECONDARY_BUTTON } from './accountStyles';
@@ -101,6 +101,7 @@ function EditJobForm({ job, token, onClose, onUpdate }) {
   const [openings] = useState(job.openings ? String(job.openings) : '');
   const [activeDays, setActiveDays] = useState(job.activeDays || 30);
   const [joiningMonth, setJoiningMonth] = useState(job.joiningMonth || 'Immediate');
+  const [shiftTimings, setShiftTimings] = useState(job.shiftTimings || '');
   const [jobDesc, setJobDesc] = useState(job.description || '');
   const [roleResponsibilities, setRoleResponsibilities] = useState(job.roleResponsibilities || '');
   const [workMode, setWorkMode] = useState(job.workMode || 'Work from office');
@@ -199,6 +200,7 @@ function EditJobForm({ job, token, onClose, onUpdate }) {
       openings: job.openings !== undefined ? job.openings : (openings ? parseInt(openings, 10) : null),
       activeDays: parseInt(activeDays, 10) || 30,
       joiningMonth,
+      shiftTimings: shiftTimings.trim(),
       showSalary,
       description: jobDesc,
       roleResponsibilities,
@@ -409,6 +411,15 @@ function EditJobForm({ job, token, onClose, onUpdate }) {
                 options={withCurrent(JOINING_OPTIONS, joiningMonth)}
               />
             </Field>
+
+            <div className="sm:col-span-2">
+              <ShiftTimingsField
+                id="edit-shiftTimings"
+                hint="Pick a shift or enter working hours."
+                value={shiftTimings}
+                onChange={setShiftTimings}
+              />
+            </div>
           </div>
         </Section>
 

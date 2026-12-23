@@ -1031,7 +1031,7 @@ exports.getStudentApplications = async (req, res) => {
 };
 
 // The shareable verified profile at /u/<username> (sheet case 9), only when the student turned it
-// on. Public, so it carries name, photo, latest education, bio, badges, passed skills, projects,
+// on. Public, so it carries name, photo, latest education, bio, badges, skills + verified tests, projects,
 // experience, and certificates / institution certificates. No contact, resume, or private notes.
 exports.getPublicProfile = async (req, res) => {
   try {
@@ -1043,10 +1043,24 @@ exports.getPublicProfile = async (req, res) => {
     const education = (Array.isArray(profile.education) ? profile.education : [])
       .filter((edu) => edu && (edu.degree || edu.institute))
       .sort((a, b) => String(b.endDate || '').localeCompare(String(a.endDate || '')))[0] || null;
-    const verifiedSkills = (Array.isArray(profile.skills) ? profile.skills : [])
+    const rawSkills = Array.isArray(profile.skills) ? profile.skills : [];
+    const verifiedSkills = rawSkills
       .filter((skill) => skill && skill.name && Number(skill.verifiedRating) > 0)
       .map((skill) => ({ name: skill.name, score: Number(skill.verifiedRating) }))
       .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+    const skills = rawSkills
+      .filter((skill) => skill && String(skill.name || '').trim())
+      .map((skill) => {
+        const verifiedRating = Number(skill.verifiedRating) > 0 ? Number(skill.verifiedRating) : null;
+        const rating = Number(skill.rating) > 0 ? Number(skill.rating) : null;
+        return {
+          name: String(skill.name).trim(),
+          rating,
+          verifiedRating,
+          verified: Boolean(verifiedRating && verifiedRating >= 7)
+        };
+      })
+      .sort((a, b) => (b.verifiedRating || 0) - (a.verifiedRating || 0) || (b.rating || 0) - (a.rating || 0) || a.name.localeCompare(b.name));
     const projects = (Array.isArray(profile.projects) ? profile.projects : [])
       .filter((p) => p && p.title)
       .map((p) => ({
@@ -1094,6 +1108,7 @@ exports.getPublicProfile = async (req, res) => {
       education: education ? { degree: education.degree || '', institute: education.institute || '', endDate: education.endDate || '' } : null,
       badges: profileBadges(profile, quizSkills, { hired: hired.has(profile.id) }),
       verifiedSkills,
+      skills,
       projects,
       experience,
       certificates

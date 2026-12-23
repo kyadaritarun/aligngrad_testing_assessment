@@ -42,6 +42,7 @@ export default async function downloadJobDescriptionPdf(job) {
   doc.text(`Company: ${job.companyName || job.company?.name || 'Not given'}`, 20, 35);
   doc.text(`Location: ${job.location || 'Not specified'}`, 20, 42);
   doc.text(`Desired Experience: ${job.desiredExperience || 'Not specified'}`, 20, 49);
+  if (job.shiftTimings) doc.text(`Shift Timings: ${job.shiftTimings}`, 20, 56);
   doc.setDrawColor(200, 200, 200);
   doc.line(20, 62, 190, 62);
 

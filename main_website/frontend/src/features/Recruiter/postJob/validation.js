@@ -27,6 +27,9 @@ export function validateStep(stepId, v) {
   }
   if (stepId === 'skills') {
     if (v.requirements.length === 0) errors.requirements = 'Add at least one skill with a minimum score.';
+    if (blank(v.responsibilities)) errors.responsibilities = 'List the role and responsibilities.';
+    else if (v.responsibilities.trim().length < TEXT_MIN) errors.responsibilities = `Write at least ${TEXT_MIN} characters of role and responsibilities.`;
+    if (blank(v.shiftTimings)) errors.shiftTimings = 'Add the shift timings for this role.';
   }
   if (stepId === 'pay') {
     if (v.opportunityType === 'INTERNSHIP' && !positiveInt(v.duration)) errors.duration = 'Add how many months the internship lasts.';
@@ -35,8 +38,6 @@ export function validateStep(stepId, v) {
   if (stepId === 'process') {
     if (blank(v.description)) errors.description = 'Describe what the job is about.';
     else if (v.description.trim().length < TEXT_MIN) errors.description = `Write at least ${TEXT_MIN} characters about the job.`;
-    if (blank(v.responsibilities)) errors.responsibilities = 'List the day-to-day responsibilities.';
-    else if (v.responsibilities.trim().length < TEXT_MIN) errors.responsibilities = `Write at least ${TEXT_MIN} characters of responsibilities.`;
     const questionProblem = validateScreeningQuestions(v.screeningQuestions);
     if (questionProblem) errors.screeningQuestions = questionProblem;
   }
@@ -71,6 +72,7 @@ export function buildPayload(v, company) {
     activeDays: Number(v.activeDays),
     description: v.description.trim(),
     roleResponsibilities: v.responsibilities.trim(),
+    shiftTimings: v.shiftTimings.trim(),
     selectionProcess: v.rounds.map((round, index) => ({ roundNumber: index + 1, name: round.name, description: round.description })),
     screeningQuestions: v.screeningQuestions
   };
@@ -78,9 +80,9 @@ export function buildPayload(v, company) {
 
 // Server messages (validator or controller) → the step that holds the field.
 const STEP_KEYWORDS = [
-  ['skills', ['requirement', 'skill', 'minrating']],
+  ['skills', ['requirement', 'skill', 'minrating', 'responsibilit', 'shift']],
   ['pay', ['duration', 'stipend', 'salary', 'activedays', 'joining']],
-  ['process', ['description', 'responsibilit', 'round', 'screening', 'question', 'option']],
+  ['process', ['description', 'round', 'screening', 'question', 'option']],
   ['basics', ['title', 'designation', 'location', 'openings', 'workmode', 'education', 'experience', 'website']]
 ];
 

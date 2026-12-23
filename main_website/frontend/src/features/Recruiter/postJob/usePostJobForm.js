@@ -21,6 +21,7 @@ function initialValues(company) {
     activeDays: '30', // the Job.activeDays database default
     description: '',
     responsibilities: '',
+    shiftTimings: '',
     rounds: [],
     screeningQuestions: [],
     confirmed: false

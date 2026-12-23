@@ -58,9 +58,14 @@ test('once the student turns it on, it shows the CV header and passed skills, an
 
   const res = await view('NEHA_S');
   assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
-  assert.deepStrictEqual(Object.keys(res.body).sort(), ['badges', 'bio', 'certificates', 'education', 'experience', 'name', 'profilePic', 'projects', 'username', 'verifiedSkills']);
+  assert.deepStrictEqual(Object.keys(res.body).sort(), ['badges', 'bio', 'certificates', 'education', 'experience', 'name', 'profilePic', 'projects', 'skills', 'username', 'verifiedSkills']);
   assert.deepStrictEqual(res.body.education, { degree: 'B.Tech', institute: 'IIT X', endDate: '2024-05' });
   assert.deepStrictEqual(res.body.verifiedSkills, [{ name: 'SQL', score: 9 }, { name: 'Python', score: 8 }]);
+  assert.deepStrictEqual(res.body.skills, [
+    { name: 'SQL', rating: 9, verifiedRating: 9, verified: true },
+    { name: 'Python', rating: 8, verifiedRating: 8, verified: true },
+    { name: 'Teamwork', rating: 7, verifiedRating: null, verified: false }
+  ]);
   assert.strictEqual(res.body.projects.length, 1);
   assert.strictEqual(res.body.projects[0].title, 'Inventory App');
   assert.strictEqual(res.body.experience.length, 1);

@@ -369,7 +369,7 @@ const mockClient = {
           'title', 'description', 'companyName', 'officialWebsite',
           'preferredEducation', 'desiredExperience', 'designation',
           'stipendPartTime', 'stipendFullTime', 'duration',
-          'roleResponsibilities', 'location', 'locationUrl', 'joiningMonth',
+          'roleResponsibilities', 'shiftTimings', 'location', 'locationUrl', 'joiningMonth',
           'openings', 'edited', 'activeDays', 'opportunityType', 'showSalary',
           'expiresAt', 'archivedAt', 'retainedAt', 'workMode', 'status', 'isPaused', 'lastConfirmedAt', 'confirmRequestedAt'
         ];

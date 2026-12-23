@@ -52,6 +52,7 @@ export default function JobDetail({ job, profile, onOpenApply, onTakeTest, onAdd
   const match = matchParts(job);
   const facts = [
     ['Openings', job.openings],
+    ['Shift timings', job.shiftTimings],
     ['Experience', job.desiredExperience],
     ['Education', job.preferredEducation],
     ['Applications close', closesText(job)],
@@ -252,7 +253,7 @@ export default function JobDetail({ job, profile, onOpenApply, onTakeTest, onAdd
         {tasks.length > 0 && (
           <>
             <div className="mt-2">
-              <SubHeading>What you’ll do</SubHeading>
+              <SubHeading>Role &amp; responsibilities</SubHeading>
             </div>
             <ul className={`m-0 flex list-disc flex-col gap-1 pl-5 text-[15px] ${BODY}`}>
               {tasks.map((task, index) => (

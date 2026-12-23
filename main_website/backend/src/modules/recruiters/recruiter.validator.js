@@ -50,6 +50,7 @@ const postJobSchema = {
     stipendFullTime: z.string().optional().nullable(),
     duration: z.string().optional().nullable(),
     roleResponsibilities: z.string().optional().nullable(),
+    shiftTimings: z.string().trim().max(120, 'Shift timings must be 120 characters or fewer').optional().nullable(),
     location: z.string().optional().nullable(),
     locationUrl: z.string().url().or(z.literal('')).optional().nullable(),
     // How many days the listing stays live: 1 to JOB_MAX_ACTIVE_DAYS (server setting, default 90).

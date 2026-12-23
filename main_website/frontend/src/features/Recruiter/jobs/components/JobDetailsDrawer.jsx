@@ -155,6 +155,7 @@ export default function JobDetailsDrawer({ job, onClose }) {
               <Row label="Preferred education" value={job.preferredEducation || 'Any graduate'} />
               <Row label={`${salaryLabel} (part-time)`} value={money(job.stipendPartTime)} />
               <Row label={`${salaryLabel} (full-time)`} value={money(job.stipendFullTime)} />
+              {job.shiftTimings && <Row label="Shift timings" value={job.shiftTimings} />}
               {job.duration && <Row label="Duration" value={job.duration} />}
               <Row label="Listing duration" value={`${job.activeDays || 30} days`} />
             </div>

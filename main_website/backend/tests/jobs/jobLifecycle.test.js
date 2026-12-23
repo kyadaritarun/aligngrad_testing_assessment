@@ -225,3 +225,47 @@ test('candidates see when each job was last verified: the recruiter’s last vis
   assert.strictEqual(brief.statusCode, 200, JSON.stringify(brief.body));
   assert.strictEqual(new Date(brief.body.verifiedAt).getTime(), seenAt.getTime());
 });
+
+test('shiftTimings and roleResponsibilities save on post/update and appear on candidate views', async () => {
+  const { user } = await makeRecruiter({ quota: 5 });
+  const created = await post(user, {
+    title: 'Support Analyst',
+    description: 'Help customers resolve technical tickets',
+    roleResponsibilities: 'Reply to priority tickets\nEscalate reproducible bugs',
+    shiftTimings: 'Day shift (9:30 AM – 6:30 PM)',
+    requirements: [{ skillName: 'SQL', minRating: 5 }]
+  });
+  assert.strictEqual(created.statusCode, 201);
+  assert.strictEqual(created.body.shiftTimings, 'Day shift (9:30 AM – 6:30 PM)');
+  assert.strictEqual(created.body.roleResponsibilities, 'Reply to priority tickets\nEscalate reproducible bugs');
+
+  const updated = fakeRes();
+  await recruiter.updateJob({
+    user,
+    params: { jobId: created.body.id },
+    body: {
+      title: 'Support Analyst',
+      description: 'Help customers resolve technical tickets',
+      roleResponsibilities: 'Lead triage queues\nDocument fixes',
+      shiftTimings: 'Morning shift (9:00 AM – 6:00 PM)',
+      requirements: [{ skillName: 'SQL', minRating: 5 }]
+    }
+  }, updated);
+  assert.strictEqual(updated.statusCode, 200);
+  assert.strictEqual(updated.body.shiftTimings, 'Morning shift (9:00 AM – 6:00 PM)');
+
+  const candidate = await prisma.user.create({ data: { email: `shift${seq}@x.example`, password: 'x', role: 'STUDENT' } });
+  await prisma.profile.create({ data: { userId: candidate.id, name: 'Shift Reader', skills: [{ name: 'SQL', rating: 7, verifiedRating: 7 }] } });
+  invalidate('jobs:');
+
+  const list = fakeRes();
+  await student.getJobs({ user: { id: candidate.id, role: 'STUDENT' } }, list);
+  const matched = list.body.find((j) => j.id === created.body.id);
+  assert.strictEqual(matched.shiftTimings, 'Morning shift (9:00 AM – 6:00 PM)');
+  assert.strictEqual(matched.roleResponsibilities, 'Lead triage queues\nDocument fixes');
+
+  const brief = fakeRes();
+  await student.getPublicJobBrief({ params: { jobId: created.body.id } }, brief);
+  assert.strictEqual(brief.statusCode, 200);
+  assert.strictEqual(brief.body.shiftTimings, 'Morning shift (9:00 AM – 6:00 PM)');
+});

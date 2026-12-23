@@ -165,7 +165,9 @@ export function matchesFilters(job, filters) {
     const company = String(job.companyName || job.company?.name || '').toLowerCase();
     const inSkills = (job.requirements || []).some((req) => String(req.skillName || '').toLowerCase().includes(query));
     const inPlace = String(job.location || '').toLowerCase().includes(query);
-    if (!String(job.title || '').toLowerCase().includes(query) && !company.includes(query) && !inSkills && !inPlace) return false;
+    const inShift = String(job.shiftTimings || '').toLowerCase().includes(query);
+    const inResp = String(job.roleResponsibilities || '').toLowerCase().includes(query);
+    if (!String(job.title || '').toLowerCase().includes(query) && !company.includes(query) && !inSkills && !inPlace && !inShift && !inResp) return false;
   }
 
   if (filters.skills.length) {

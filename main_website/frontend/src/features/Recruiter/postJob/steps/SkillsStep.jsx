@@ -4,8 +4,9 @@ import { cleanSkill } from '../../../Student/profile/profileRules';
 import AccountIcon from '../../components/AccountIcon';
 import { FieldError } from '../../components/AccountControls';
 import { MUTED, SECONDARY_BUTTON } from '../../components/accountStyles';
-import { LEVEL_BANDS, LEVELS, MAX_SKILLS, NEW_SKILL_LEVEL, levelLabel } from '../constants';
-import { RequiredMark, StepFooter, StepPanel, TextButton } from '../components/ui';
+import { controlClass, errorProps } from '../../components/formControls';
+import { LEVEL_BANDS, LEVELS, MAX_SKILLS, NEW_SKILL_LEVEL, SHIFT_TIMING_PRESETS, levelLabel } from '../constants';
+import { Field, RequiredMark, StepFooter, StepPanel, TextButton } from '../components/ui';
 
 const MAX_SUGGESTIONS = 8;
 
@@ -181,6 +182,45 @@ function SkillRow({ requirement, first, gates, onLevel, onRemove }) {
   );
 }
 
+/** Shift timings input with quick-pick schedule presets (shared with EditJobModal). */
+export function ShiftTimingsField({ id = 'shiftTimings', required = false, error, hint = 'Pick a common shift below or enter exact working hours.', value, onChange }) {
+  const normalized = String(value || '').trim().toLowerCase();
+  return (
+    <Field id={id} label="Shift timings" required={required} error={error} hint={hint}>
+      <input
+        id={id}
+        type="text"
+        maxLength={120}
+        value={value}
+        placeholder="e.g. Day shift (9:30 AM – 6:30 PM)"
+        onChange={(event) => onChange(event.target.value)}
+        {...errorProps(id, error)}
+        className={controlClass(error)}
+      />
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {SHIFT_TIMING_PRESETS.map((preset) => {
+          const selected = normalized === preset.toLowerCase();
+          return (
+            <button
+              key={preset}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onChange(preset)}
+              className={`rounded-full border px-3 py-1 font-(family-name:--font-headline) text-xs font-medium transition-colors cursor-pointer ${
+                selected
+                  ? 'border-[#0F7A55] bg-[#E3F1EE] font-semibold text-[#023836]'
+                  : 'border-[#D5D9E0] bg-white text-[#4B5563] hover:bg-[#F4F8F6] hover:text-[#023836]'
+              }`}
+            >
+              {preset}
+            </button>
+          );
+        })}
+      </div>
+    </Field>
+  );
+}
+
 export default function SkillsStep({ form, pool }) {
   const { values: v, setField, errors } = form;
   const gatesBySkill = new Map((pool.data?.requirements || []).map((req) => [req.skillName, req.gates]));
@@ -190,7 +230,7 @@ export default function SkillsStep({ form, pool }) {
     <StepPanel
       id="step-title"
       title="Which skills does this job need?"
-      intro="Set the minimum score out of 10 for each skill. Candidates who are below a bar can’t apply until their skill test score reaches it."
+      intro="Set the minimum score out of 10 for each skill, describe the role and responsibilities, and set shift timings. Candidates who are below a bar can’t apply until their skill test score reaches it."
     >
       <SkillSearch requirements={v.requirements} onAdd={(skillName) => setRequirements((prev) => [...prev, { skillName, minRating: NEW_SKILL_LEVEL }])} />
 
@@ -226,6 +266,35 @@ export default function SkillsStep({ form, pool }) {
             <span className={MUTED}>{band.desc}</span>
           </div>
         ))}
+      </div>
+
+      <div className="flex flex-col gap-4 border-t border-[#EEF0F3] pt-5">
+        <Field
+          id="responsibilities"
+          label="Role and Responsibilities"
+          required
+          error={errors.responsibilities}
+          hint="One per line. Candidates see each on its own line."
+        >
+          <textarea
+            id="responsibilities"
+            rows={5}
+            maxLength={5000}
+            value={v.responsibilities}
+            placeholder={'Clean and combine data from spreadsheets\nBuild weekly dashboards'}
+            onChange={(event) => setField('responsibilities', event.target.value)}
+            {...errorProps('responsibilities', errors.responsibilities)}
+            className={controlClass(errors.responsibilities, 'resize-y px-3 py-2.5 leading-relaxed')}
+          />
+        </Field>
+
+        <ShiftTimingsField
+          id="shiftTimings"
+          required
+          error={errors.shiftTimings}
+          value={v.shiftTimings}
+          onChange={(val) => setField('shiftTimings', val)}
+        />
       </div>
 
       <StepFooter onBack={form.back} nextLabel="Continue" onNext={form.next} />

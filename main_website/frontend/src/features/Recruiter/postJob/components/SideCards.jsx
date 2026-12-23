@@ -89,7 +89,7 @@ export function SummaryCard({ values, variant, credits, onEditBasics }) {
             {typeLine(values)} · {values.workMode} · {openingsLine(values)}
           </span>
           <span className={MUTED}>
-            {payLine(values)} · {joiningLine(values)}
+            {[payLine(values), joiningLine(values), values.shiftTimings?.trim()].filter(Boolean).join(' · ')}
           </span>
           <span className={MUTED}>Open for {values.activeDays || 0} days</span>
         </>

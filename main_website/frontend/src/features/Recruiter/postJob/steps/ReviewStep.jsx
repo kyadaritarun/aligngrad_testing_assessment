@@ -74,6 +74,13 @@ export default function ReviewStep({ form, company, pool, credits, onBuyCredits 
               <Chip key={req.skillName}>{barsLine(req)}</Chip>
             ))}
           </div>
+          {v.shiftTimings.trim() && <span className={MUTED}>Shift timings: {v.shiftTimings.trim()}</span>}
+          {v.responsibilities.trim() && (
+            <span className={MUTED}>
+              Role &amp; responsibilities:{' '}
+              {`${v.responsibilities.trim().split('\n').filter(Boolean).length} item${v.responsibilities.trim().split('\n').filter(Boolean).length === 1 ? '' : 's'}`}
+            </span>
+          )}
           <span className={MUTED}>
             {pool.status === 'ready'
               ? `${pool.data.eligible.toLocaleString('en-IN')} candidate${pool.data.eligible === 1 ? '' : 's'} meet ${bars === 1 ? 'this bar' : `all ${bars} bars`} today`

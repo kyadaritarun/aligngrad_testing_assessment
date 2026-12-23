@@ -33,9 +33,18 @@ export const JOINING_OPTIONS = [
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
+export const SHIFT_TIMING_PRESETS = [
+  'Day shift (9:30 AM – 6:30 PM)',
+  'Morning shift (9:00 AM – 6:00 PM)',
+  'Afternoon shift (2:00 PM – 11:00 PM)',
+  'Night shift (9:00 PM – 6:00 AM)',
+  'Rotational shift',
+  'Flexible hours'
+];
+
 export const STEPS = [
   { id: 'basics', title: 'Basics', hint: 'Role and location' },
-  { id: 'skills', title: 'Skills & bars', hint: 'Minimum scores' },
+  { id: 'skills', title: 'Skills & bars', hint: 'Scores, role & shift' },
   { id: 'pay', title: 'Pay & dates', hint: 'Salary, joining' },
   { id: 'process', title: 'Hiring process', hint: 'Rounds, questions' },
   { id: 'review', title: 'Review & publish', hint: 'Check and publish' }

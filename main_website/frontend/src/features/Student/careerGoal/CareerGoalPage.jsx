@@ -25,9 +25,9 @@ async function fetchCareerRoles(token) {
  * summary, a day in the role and its skills. The
  * candidate picks up to 3 and saves: the server adds those roles' skills that aren't on the profile
  * yet at Level 1 (students/careerGoals.js), and this page then lists the skill tests to take.
- * `onSaved` refreshes the layout's profile; `onTakeTest` opens a test ({ skillName, opens }).
+ * `onSaved` refreshes the layout's profile; `onTakeTest` opens a test ({ skillName, opens }); `onNotify` shows toast alerts.
  */
-export default function CareerGoalPage({ token, onSaved, onTakeTest }) {
+export default function CareerGoalPage({ token, onSaved, onTakeTest, onNotify }) {
   const [roles, setRoles] = useState(null);
   const [maxGoals, setMaxGoals] = useState(3);
   const [selected, setSelected] = useState([]);
@@ -73,7 +73,9 @@ export default function CareerGoalPage({ token, onSaved, onTakeTest }) {
     setSaveError('');
     const alreadyPicked = selected.includes(id);
     if (!alreadyPicked && full) {
-      setSaveError(`You can set up to ${maxGoals} career goals. Click “Goal set” or × on one to swap.`);
+      const limitMessage = `You can set up to ${maxGoals} career goals. Click “Goal set” or × on one to swap.`;
+      if (onNotify) onNotify(limitMessage, 'warning');
+      else setSaveError(limitMessage);
       return;
     }
     const nextSelected = alreadyPicked

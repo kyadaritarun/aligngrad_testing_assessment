@@ -41,6 +41,7 @@ export async function downloadJobBrief(job) {
     ['Company', company],
     ['Place', placeText(job)],
     ['Pay', payText(job)],
+    ['Shift timings', job.shiftTimings],
     ['Experience', job.desiredExperience]
   ]
     .filter(([, value]) => value)
@@ -58,7 +59,7 @@ export async function downloadJobBrief(job) {
     paragraph(job.description);
   }
   if (job.roleResponsibilities) {
-    heading('What you’ll do');
+    heading('Role & responsibilities');
     paragraph(job.roleResponsibilities);
   }
   if (job.requirements?.length) {

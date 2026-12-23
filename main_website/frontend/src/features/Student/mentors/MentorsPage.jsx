@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Award,
   BadgeCheck,
   Bell,
   Briefcase,
   CheckCircle2,
-  ExternalLink,
+  ChevronDown,
   GraduationCap,
   RefreshCw,
   Search,
@@ -21,17 +20,14 @@ import {
 } from '../../Mentor/mentorApi';
 import MentorProfileModal from './MentorProfileModal';
 import MentorshipRequestModal from './MentorshipRequestModal';
+import MentorshipRequestsSection from './MentorshipRequestsSection';
 
-const REQ_BADGE = {
-  PENDING: 'bg-[#FEF3C7] text-[#92400E]',
-  ACCEPTED: 'bg-[#DBEAFE] text-[#1D4ED8]',
-  DECLINED: 'bg-[#FEE2E2] text-[#991B1B]',
-  COMPLETED: 'bg-[#E8EEFF] text-[#0B3FA8]',
-  WITHDRAWN: 'bg-[#F1F5F9] text-[#475569]'
-};
+const MENTOR_GRID_COLS =
+  'md:grid md:grid-cols-[minmax(250px,1.5fr)_minmax(180px,1.05fr)_minmax(170px,1.1fr)_minmax(205px,auto)] md:items-center md:gap-4';
 
 export default function MentorsPage({ token, onNotify }) {
   const [tab, setTab] = useState('directory');
+  const [requestFilter, setRequestFilter] = useState('ALL');
   const [mentors, setMentors] = useState([]);
   const [topics, setTopics] = useState([]);
   const [studentGoals, setStudentGoals] = useState([]);
@@ -51,6 +47,16 @@ export default function MentorsPage({ token, onNotify }) {
   const [viewingMentor, setViewingMentor] = useState(null);
   const [requestingMentor, setRequestingMentor] = useState(null);
 
+  const applyMentorPayload = useCallback((dirRes, myRes) => {
+    setMentors(dirRes.mentors || []);
+    setTopics(dirRes.topics || []);
+    setStudentGoals(dirRes.studentGoals || []);
+    setMyRequests(myRes.requests || []);
+    setNotifications(myRes.notifications || []);
+    setUnreadCount(myRes.unreadNotificationsCount || 0);
+    setError('');
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -59,22 +65,30 @@ export default function MentorsPage({ token, onNotify }) {
         fetchMentorsDirectory(token),
         fetchStudentMentorships(token)
       ]);
-      setMentors(dirRes.mentors || []);
-      setTopics(dirRes.topics || []);
-      setStudentGoals(dirRes.studentGoals || []);
-      setMyRequests(myRes.requests || []);
-      setNotifications(myRes.notifications || []);
-      setUnreadCount(myRes.unreadNotificationsCount || 0);
+      applyMentorPayload(dirRes, myRes);
     } catch (err) {
       setError(err.message || 'Could not load mentors.');
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, applyMentorPayload]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+    Promise.all([fetchMentorsDirectory(token), fetchStudentMentorships(token)])
+      .then(([dirRes, myRes]) => {
+        if (active) applyMentorPayload(dirRes, myRes);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Could not load mentors.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, applyMentorPayload]);
 
   const filteredMentors = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -102,6 +116,20 @@ export default function MentorsPage({ token, onNotify }) {
     });
   }, [mentors, search, topicFilter, minExp, matchedOnly]);
 
+  const acceptedCount = useMemo(
+    () => myRequests.filter((r) => r.status === 'ACCEPTED').length,
+    [myRequests]
+  );
+  const pendingCount = useMemo(
+    () => myRequests.filter((r) => r.status === 'PENDING').length,
+    [myRequests]
+  );
+  const filteredRequests = useMemo(() => {
+    if (requestFilter === 'ACCEPTED') return myRequests.filter((r) => r.status === 'ACCEPTED');
+    if (requestFilter === 'PENDING') return myRequests.filter((r) => r.status === 'PENDING');
+    return myRequests;
+  }, [myRequests, requestFilter]);
+
   const handleMarkNotificationsRead = async () => {
     try {
       await markMentorshipNotificationsRead(token);
@@ -123,11 +151,13 @@ export default function MentorsPage({ token, onNotify }) {
 
   return (
     <div className="min-h-screen bg-[#F4F6FE] px-4 sm:px-8 py-6 sm:py-8">
-      <div className="max-w-6xl mx-auto space-y-6">
+      <div className="max-w-6xl mx-auto space-y-5">
         {/* Page Header */}
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A]">Find &amp; Connect with a Mentor</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A]">
+              Find &amp; Connect with a Mentor
+            </h1>
             <p className="text-sm text-[#475569] mt-1">
               Browse verified professionals, review their education, experience &amp; certifications, and request 1:1 mentorship.
             </p>
@@ -136,7 +166,7 @@ export default function MentorsPage({ token, onNotify }) {
           <button
             type="button"
             onClick={loadData}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#E1E5F2] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] self-start cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] self-start shadow-2xs cursor-pointer transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -170,33 +200,48 @@ export default function MentorsPage({ token, onNotify }) {
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>
         ) : null}
 
-        {/* Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E1E5F2] pb-3">
-          <div className="flex gap-2">
+        {/* Underline Tabs & Career Goal Match Filter */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0]">
+          <div className="flex items-center gap-6">
             <button
               type="button"
               onClick={() => setTab('directory')}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-2 pb-3 text-xs sm:text-sm font-bold border-b-2 -mb-px cursor-pointer transition-colors ${
                 tab === 'directory'
-                  ? 'bg-[#0167F6] text-white shadow-xs'
-                  : 'bg-white text-[#475569] border border-[#E1E5F2] hover:text-[#0167F6]'
+                  ? 'border-[#0167F6] text-[#0F172A]'
+                  : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
               }`}
             >
-              Browse Mentors ({mentors.length})
+              <span>Browse Mentors</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold leading-none ${
+                  tab === 'directory' ? 'bg-[#0167F6] text-white' : 'bg-[#E2E8F0] text-[#475569]'
+                }`}
+              >
+                {mentors.length}
+              </span>
             </button>
+
             <button
               type="button"
               onClick={() => {
                 setTab('mine');
                 if (unreadCount > 0) handleMarkNotificationsRead();
               }}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-2 pb-3 text-xs sm:text-sm font-bold border-b-2 -mb-px cursor-pointer transition-colors ${
                 tab === 'mine'
-                  ? 'bg-[#0167F6] text-white shadow-xs'
-                  : 'bg-white text-[#475569] border border-[#E1E5F2] hover:text-[#0167F6]'
+                  ? 'border-[#0167F6] text-[#0F172A]'
+                  : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
               }`}
             >
-              My Mentors &amp; Requests ({myRequests.length})
+              <span>My Mentors &amp; Requests</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold leading-none ${
+                  tab === 'mine' ? 'bg-[#0167F6] text-white' : 'bg-[#E2E8F0] text-[#475569]'
+                }`}
+              >
+                {myRequests.length}
+              </span>
             </button>
           </div>
 
@@ -204,38 +249,62 @@ export default function MentorsPage({ token, onNotify }) {
             <button
               type="button"
               onClick={() => setMatchedOnly((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+              className={`mb-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors shadow-2xs ${
                 matchedOnly
                   ? 'bg-[#0167F6] text-white border-[#0167F6]'
-                  : 'bg-white text-[#334155] border-[#E1E5F2]'
+                  : 'bg-white text-[#334155] border-[#E2E8F0] hover:bg-[#F8FAFC]'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className={`w-3.5 h-3.5 ${matchedOnly ? 'text-white' : 'text-[#0167F6]'}`} />
               <span>Matches my Career Goal</span>
             </button>
+          ) : null}
+
+          {tab === 'mine' && myRequests.length > 0 ? (
+            <div className="mb-2 inline-flex items-center rounded-full bg-white border border-[#E2E8F0] p-1 shadow-2xs">
+              {[
+                { key: 'ALL', label: `All (${myRequests.length})` },
+                { key: 'ACCEPTED', label: `Accepted (${acceptedCount})` },
+                { key: 'PENDING', label: `Pending (${pendingCount})` }
+              ].map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setRequestFilter(opt.key)}
+                  className={`px-3 py-1 rounded-full text-xs cursor-pointer transition-colors ${
+                    requestFilter === opt.key
+                      ? 'bg-[#0167F6] text-white font-bold shadow-2xs'
+                      : 'text-[#475569] hover:text-[#0F172A] font-medium'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           ) : null}
         </div>
 
         {tab === 'directory' ? (
           <>
-            {/* Search & Filters */}
-            <div className="rounded-2xl bg-white border border-[#E1E5F2] p-4 grid sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-6 relative">
-                <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-3" />
+            {/* Unified Horizontal Search & Filters Bar */}
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] flex flex-col sm:flex-row divide-y sm:divide-y-0 sm:divide-x divide-[#E2E8F0] overflow-hidden shadow-2xs">
+              <div className="flex-1 flex items-center pl-4 pr-3">
+                <Search className="w-4 h-4 text-[#64748B] shrink-0" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search by mentor name, profession, skill, company, certification..."
-                  className="w-full rounded-xl border border-[#CBD5E1] pl-10 pr-3.5 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0167F6]/25"
+                  className="w-full bg-transparent px-3 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
                 />
               </div>
 
-              <div className="sm:col-span-3">
+              <div className="sm:w-56 relative flex items-center">
                 <select
                   value={topicFilter}
                   onChange={(e) => setTopicFilter(e.target.value)}
-                  className="w-full rounded-xl border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] bg-white focus:outline-none"
+                  aria-label="Filter by mentorship topic"
+                  className="appearance-none w-full bg-transparent pl-4 pr-9 py-2.5 text-sm font-medium text-[#0F172A] focus:outline-none cursor-pointer"
                 >
                   <option value="">All Mentorship Topics</option>
                   {topics.map((t) => (
@@ -244,29 +313,32 @@ export default function MentorsPage({ token, onNotify }) {
                     </option>
                   ))}
                 </select>
+                <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3" />
               </div>
 
-              <div className="sm:col-span-3">
+              <div className="sm:w-48 relative flex items-center">
                 <select
                   value={minExp}
                   onChange={(e) => setMinExp(Number(e.target.value))}
-                  className="w-full rounded-xl border border-[#CBD5E1] px-3 py-2 text-sm text-[#0F172A] bg-white focus:outline-none"
+                  aria-label="Filter by minimum experience"
+                  className="appearance-none w-full bg-transparent pl-4 pr-9 py-2.5 text-sm font-medium text-[#0F172A] focus:outline-none cursor-pointer"
                 >
                   <option value={0}>Any Experience</option>
                   <option value={2}>2+ Years Experience</option>
                   <option value={5}>5+ Years Experience</option>
                   <option value={10}>10+ Years Experience</option>
                 </select>
+                <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-3" />
               </div>
             </div>
 
-            {/* Mentors Grid */}
+            {/* Mentors Table */}
             {loading && mentors.length === 0 ? (
-              <div className="rounded-2xl bg-white border border-[#E1E5F2] p-12 text-center text-sm text-[#64748B]">
+              <div className="rounded-2xl bg-white border border-[#E2E8F0] p-12 text-center text-sm text-[#64748B] shadow-2xs">
                 Loading verified mentors...
               </div>
             ) : filteredMentors.length === 0 ? (
-              <div className="rounded-2xl bg-white border border-[#E1E5F2] p-12 text-center space-y-2">
+              <div className="rounded-2xl bg-white border border-[#E2E8F0] p-12 text-center space-y-2 shadow-2xs">
                 <Users className="w-8 h-8 text-[#94A3B8] mx-auto" />
                 <div className="text-base font-bold text-[#0F172A]">No mentors match these filters</div>
                 <p className="text-xs text-[#64748B]">
@@ -274,204 +346,157 @@ export default function MentorsPage({ token, onNotify }) {
                 </p>
               </div>
             ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {filteredMentors.map((mentor) => {
-                  const firstEdu = mentor.education?.[0];
-                  const isAccepted = mentor.myRequestStatus === 'ACCEPTED';
-                  const isPending = mentor.myRequestStatus === 'PENDING';
+              <div className="rounded-2xl bg-white border border-[#E2E8F0] overflow-hidden shadow-2xs">
+                {/* Table Header */}
+                <div
+                  className={`hidden ${MENTOR_GRID_COLS} bg-[#F8FAFC] border-b border-[#E2E8F0] px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-[#64748B]`}
+                >
+                  <div>Mentor</div>
+                  <div>Experience &amp; Education</div>
+                  <div>Mentorship Topics</div>
+                  <div className="text-right">Action</div>
+                </div>
 
-                  return (
-                    <article
-                      key={mentor.userId}
-                      className="rounded-2xl bg-white border border-[#E1E5F2] p-5 flex flex-col justify-between gap-4 hover:border-[#0167F6]/40 transition-colors shadow-2xs"
-                    >
-                      <div className="space-y-3">
-                        <div className="flex items-start gap-3">
-                          <div className="w-12 h-12 rounded-2xl bg-[#E8EEFF] text-[#0167F6] font-bold flex items-center justify-center shrink-0 overflow-hidden border border-[#C7D8FF]">
+                {/* Mentor Rows */}
+                <div className="divide-y divide-[#E2E8F0]">
+                  {filteredMentors.map((mentor) => {
+                    const firstEdu = mentor.education?.[0];
+                    const isAccepted = mentor.myRequestStatus === 'ACCEPTED';
+                    const isPending = mentor.myRequestStatus === 'PENDING';
+                    const displayedTopics = mentor.mentorshipTopics?.slice(0, 3) || [];
+                    const remainingTopics = (mentor.mentorshipTopics?.length || 0) - displayedTopics.length;
+
+                    return (
+                      <article
+                        key={mentor.userId}
+                        className={`flex flex-col gap-4 ${MENTOR_GRID_COLS} px-5 sm:px-6 py-4 hover:bg-[#F8FAFC]/80 transition-colors`}
+                      >
+                        {/* Column 1: Mentor identity */}
+                        <div className="flex items-start gap-3.5 min-w-0">
+                          <div className="w-11 h-11 rounded-full bg-[#E8EEFF] text-[#0167F6] font-bold flex items-center justify-center shrink-0 overflow-hidden border border-[#C7D8FF]">
                             {mentor.avatarUrl ? (
                               <img src={mentor.avatarUrl} alt={mentor.name} className="w-full h-full object-cover" />
                             ) : (
                               (mentor.name || 'M').charAt(0).toUpperCase()
                             )}
                           </div>
+
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <h2 className="font-bold text-base text-[#0F172A] truncate">{mentor.name}</h2>
-                              <BadgeCheck className="w-4 h-4 text-[#0167F6] shrink-0" />
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h2 className="font-bold text-sm text-[#0F172A] truncate">{mentor.name}</h2>
+                              <BadgeCheck className="w-4 h-4 text-[#0167F6] shrink-0" aria-label="Verified mentor" />
+                              {mentor.matchScore > 0 ? (
+                                <span
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold shrink-0"
+                                  title={`${mentor.matchScore}% goal match`}
+                                >
+                                  <Sparkles className="w-3 h-3" />
+                                  <span>Goal match</span>
+                                </span>
+                              ) : null}
                             </div>
-                            <p className="text-xs font-semibold text-[#334155] truncate">
+
+                            <p className="text-xs font-medium text-[#334155] truncate mt-0.5">
                               {mentor.profession}
                               {mentor.organization ? ` · ${mentor.organization}` : ''}
                             </p>
-                            {mentor.matchScore > 0 ? (
-                              <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#F1ECFF] text-[#5B2AA6] text-[10px] font-bold">
-                                {mentor.matchScore}% goal match
-                              </span>
+
+                            {mentor.headline ? (
+                              <p className="text-xs text-[#64748B] truncate mt-0.5" title={mentor.headline}>
+                                {mentor.headline}
+                              </p>
                             ) : null}
                           </div>
                         </div>
 
-                        {mentor.headline ? (
-                          <p className="text-xs text-[#475569] line-clamp-2">{mentor.headline}</p>
-                        ) : null}
-
-                        <div className="space-y-1.5 text-xs text-[#475569]">
-                          <div className="flex items-center gap-1.5">
-                            <Briefcase className="w-3.5 h-3.5 text-[#0167F6] shrink-0" />
-                            <span>{mentor.experienceYears} yrs exp · {mentor.sessionFormat}</span>
+                        {/* Column 2: Experience & Education */}
+                        <div className="space-y-1.5 text-xs text-[#475569] min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Briefcase className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                            <span className="truncate">
+                              {mentor.experienceYears} yrs exp · {mentor.sessionFormat}
+                            </span>
                           </div>
                           {firstEdu ? (
-                            <div className="flex items-center gap-1.5 truncate">
+                            <div className="flex items-center gap-1.5 min-w-0">
                               <GraduationCap className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
                               <span className="truncate">
-                                {firstEdu.degree} · {firstEdu.institution}
+                                {firstEdu.degree}
+                                {firstEdu.institution ? ` · ${firstEdu.institution}` : ''}
                               </span>
-                            </div>
-                          ) : null}
-                          {mentor.certifications?.length > 0 ? (
-                            <div className="flex items-center gap-1.5">
-                              <Award className="w-3.5 h-3.5 text-[#0167F6] shrink-0" />
-                              <span>{mentor.certifications.length} verified certification{mentor.certifications.length === 1 ? '' : 's'}</span>
                             </div>
                           ) : null}
                         </div>
 
-                        {mentor.mentorshipTopics?.length > 0 ? (
-                          <div className="flex flex-wrap gap-1.5">
-                            {mentor.mentorshipTopics.slice(0, 3).map((t) => (
-                              <span
-                                key={t}
-                                className="px-2.5 py-0.5 rounded-full bg-[#E8EEFF] text-[#0B3FA8] text-[11px] font-semibold"
-                              >
-                                {t}
-                              </span>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
+                        {/* Column 3: Mentorship Topics */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {displayedTopics.map((t) => (
+                            <span
+                              key={t}
+                              className="px-2.5 py-1 rounded-lg bg-[#F1F5F9] border border-[#E2E8F0] text-[#334155] text-[11px] font-semibold"
+                            >
+                              {t}
+                            </span>
+                          ))}
+                          {remainingTopics > 0 ? (
+                            <span className="px-2 py-1 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B] text-[11px] font-semibold">
+                              +{remainingTopics}
+                            </span>
+                          ) : null}
+                        </div>
 
-                      <div className="flex items-center gap-2 pt-3 border-t border-[#EEF0F6]">
-                        <button
-                          type="button"
-                          onClick={() => setViewingMentor(mentor)}
-                          className="flex-1 py-2 px-3 rounded-xl border border-[#CBD5E1] text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
-                        >
-                          View Profile
-                        </button>
-
-                        {isAccepted ? (
+                        {/* Column 4: Action */}
+                        <div className="flex items-center md:justify-end gap-2 shrink-0">
                           <button
                             type="button"
-                            onClick={() => setTab('mine')}
-                            className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-[#DBEAFE] text-[#1D4ED8] text-xs font-bold cursor-pointer"
+                            onClick={() => setViewingMentor(mentor)}
+                            className="whitespace-nowrap px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer transition-colors"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Your Mentor</span>
+                            Profile
                           </button>
-                        ) : isPending ? (
-                          <span className="flex-1 text-center py-2 px-3 rounded-xl bg-[#FEF3C7] text-[#92400E] text-xs font-bold">
-                            Request Sent
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={!mentor.acceptingRequests}
-                            onClick={() => setRequestingMentor(mentor)}
-                            className="flex-1 inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl bg-[#0167F6] hover:bg-[#0052C8] text-white text-xs font-bold disabled:opacity-50 cursor-pointer transition-colors"
-                          >
-                            <UserPlus className="w-3.5 h-3.5" />
-                            <span>{mentor.acceptingRequests ? 'Make Mentor' : 'Full'}</span>
-                          </button>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
+
+                          {isAccepted ? (
+                            <button
+                              type="button"
+                              onClick={() => setTab('mine')}
+                              className="whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-xs font-bold hover:bg-[#DBEAFE] cursor-pointer transition-colors"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Your Mentor</span>
+                            </button>
+                          ) : isPending ? (
+                            <span className="whitespace-nowrap inline-flex items-center px-3.5 py-2 rounded-xl bg-[#FEF3C7] text-[#92400E] text-xs font-bold">
+                              Request Sent
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!mentor.acceptingRequests}
+                              onClick={() => setRequestingMentor(mentor)}
+                              className="whitespace-nowrap inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0167F6] hover:bg-[#0052C8] text-white text-xs font-bold disabled:opacity-50 cursor-pointer transition-colors"
+                            >
+                              <UserPlus className="w-3.5 h-3.5" />
+                              <span>{mentor.acceptingRequests ? 'Request' : 'Full'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </>
         ) : (
-          /* My Mentors & Requests Tab */
-          <section className="space-y-4">
-            {myRequests.length === 0 ? (
-              <div className="rounded-2xl bg-white border border-[#E1E5F2] p-12 text-center space-y-3">
-                <Users className="w-8 h-8 text-[#94A3B8] mx-auto" />
-                <div className="text-base font-bold text-[#0F172A]">You haven&apos;t requested any mentors yet</div>
-                <p className="text-xs text-[#64748B]">
-                  Explore verified mentors and send a mentorship request to connect with experienced professionals.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setTab('directory')}
-                  className="px-4 py-2 rounded-xl bg-[#0167F6] hover:bg-[#0052C8] text-white text-xs font-bold cursor-pointer transition-colors"
-                >
-                  Browse Mentors
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {myRequests.map((reqRow) => (
-                  <div
-                    key={reqRow.id}
-                    className="rounded-2xl bg-white border border-[#E1E5F2] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-bold text-[#0F172A]">{reqRow.mentor.name}</h3>
-                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${REQ_BADGE[reqRow.status] || REQ_BADGE.PENDING}`}>
-                          {reqRow.status}
-                        </span>
-                      </div>
-                      <div className="text-xs text-[#475569]">
-                        {reqRow.mentor.profession}
-                        {reqRow.mentor.organization ? ` at ${reqRow.mentor.organization}` : ''} · Topic:{' '}
-                        <strong>{reqRow.topic}</strong>
-                      </div>
-                      <p className="text-xs text-[#334155] bg-[#F8FAFC] rounded-xl p-3 border border-[#E2E8F0]">
-                        Your request: {reqRow.message}
-                      </p>
-
-                      {reqRow.status === 'ACCEPTED' ? (
-                        <div className="rounded-xl bg-[#E8EEFF] border border-[#BFDBFE] p-3 text-xs text-[#0B3FA8] space-y-1">
-                          <div className="font-bold">Direct Mentor Contact Unlocked</div>
-                          {reqRow.mentor.email ? <div>Email: <strong>{reqRow.mentor.email}</strong></div> : null}
-                          {reqRow.mentor.phone ? <div>Phone: <strong>{reqRow.mentor.phone}</strong></div> : null}
-                          {reqRow.mentor.linkedinUrl ? (
-                            <a
-                              href={reqRow.mentor.linkedinUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-bold underline"
-                            >
-                              <span>Open LinkedIn</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          ) : null}
-                          {reqRow.mentorResponseNote ? (
-                            <div className="pt-1">Message: {reqRow.mentorResponseNote}</div>
-                          ) : null}
-                        </div>
-                      ) : reqRow.mentorResponseNote ? (
-                        <div className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] p-3 text-xs text-[#991B1B]">
-                          <strong>Mentor Note:</strong> {reqRow.mentorResponseNote}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    {reqRow.status === 'PENDING' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleWithdraw(reqRow.id)}
-                        className="px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] cursor-pointer shrink-0 self-start sm:self-center"
-                      >
-                        Withdraw Request
-                      </button>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          <MentorshipRequestsSection
+            requests={filteredRequests}
+            totalCount={myRequests.length}
+            requestFilter={requestFilter}
+            onResetFilter={() => setRequestFilter('ALL')}
+            onBrowseMentors={() => setTab('directory')}
+            onWithdraw={handleWithdraw}
+            onNotify={onNotify}
+          />
         )}
       </div>
 
