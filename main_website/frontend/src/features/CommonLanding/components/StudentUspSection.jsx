@@ -1,7 +1,7 @@
 import { STUDENT_FEATURES } from '../content';
 import { Icon, FilledIcon } from '../../../components/landing/Icon';
 import SkillTabs, { VisualBox, MiniCard } from './SkillTabs';
-import { SectionHead, Pill, ScoreRing } from '../../../components/landing/ui';
+import { SectionHead, Pill, ScoreRing, BrandLogoBadge } from '../../../components/landing/ui';
 import { WRAP, SECTION, ANCHOR, SORA, SLAB, GRADIENT, buttonClass } from '../../../components/landing/classNames';
 
 const CARD_TITLE = `${SORA} text-[14.5px] font-semibold tracking-[-.02em]`;
@@ -13,7 +13,7 @@ function JobMatchVisual() {
       <MiniCard>
         <div className="flex items-center justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className={`flex size-[38px] flex-none items-center justify-center bg-(--ag-blue) font-bold text-white ${SORA}`}>N</span>
+            <BrandLogoBadge size="sm" />
             <div className="min-w-0">
               <div className={`${CARD_TITLE} leading-[1.2]`}>Frontend developer intern</div>
               <div className="text-[12px] text-(--ag-mute)">Nimbus Labs, Bengaluru</div>

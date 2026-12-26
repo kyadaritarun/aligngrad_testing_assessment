@@ -180,14 +180,52 @@ export function BrowserWindow({ address, glow = 'pine', className = '', children
   );
 }
 
+const BRAND_MARK_SIZES = {
+  sm: {
+    wrap: 'h-6 w-[19.5px]',
+    slab: 'left-[1.5px] top-0 h-[14.6px] w-[18px]',
+    square: 'left-0 top-[15px] h-[8.7px] w-[9.3px]'
+  },
+  md: {
+    wrap: 'h-8 w-[26px]',
+    slab: 'left-[2px] top-0 h-[19.5px] w-6',
+    square: 'left-0 top-5 h-[11.6px] w-[12.4px]'
+  }
+};
+
+/** Geometric AlignGrad logo symbol mark (slanted gradient parallelogram + blue square). */
+export function BrandMark({ size = 'md' }) {
+  const s = BRAND_MARK_SIZES[size];
+  return (
+    <span aria-hidden="true" className={`relative inline-block flex-none ${s.wrap}`}>
+      <i className={`absolute block [clip-path:polygon(0_0,55%_0,100%_100%,45%_100%)] ${GRADIENT} ${s.slab}`} />
+      <i className={`absolute block bg-[#0167F6] ${s.square}`} />
+    </span>
+  );
+}
+
+const BRAND_BADGE_SIZES = {
+  sm: 'size-[38px] rounded-[10px]',
+  md: 'size-[42px] rounded-[11px]'
+};
+
+/** Framed square badge displaying the AlignGrad symbol mark inside preview cards. */
+export function BrandLogoBadge({ size = 'sm' }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex flex-none items-center justify-center bg-(--ag-mist) shadow-[inset_0_0_0_1px_var(--ag-line)] ${BRAND_BADGE_SIZES[size]}`}
+    >
+      <BrandMark size="sm" />
+    </span>
+  );
+}
+
 /** Small AlignGrad mark drawn from two shapes plus the "AlignGrad" wordmark (dark footers). */
 export function BrandLockup() {
   return (
     <>
-      <span aria-hidden="true" className="relative inline-block h-8 w-[26px] flex-none">
-        <i className={`absolute left-[2px] top-0 block h-[19.5px] w-6 [clip-path:polygon(0_0,55%_0,100%_100%,45%_100%)] ${GRADIENT}`} />
-        <i className="absolute left-0 top-5 block h-[11.6px] w-[12.4px] bg-[#0167F6]" />
-      </span>
+      <BrandMark size="md" />
       <span className={`text-[22px] tracking-[-.04em] ${SORA}`}>
         <strong className="font-bold">Align</strong><span className="font-normal">Grad</span>
       </span>

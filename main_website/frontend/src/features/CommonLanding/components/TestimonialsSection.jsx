@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Icon, FilledIcon } from '../../../components/landing/Icon';
 import { SectionHead, Pill } from '../../../components/landing/ui';
 import { WRAP, SECTION, ANCHOR, SORA, SLAB, GRADIENT, SWAP } from '../../../components/landing/classNames';
@@ -8,37 +8,117 @@ const ACTIVE_RING = {
   pine: 'shadow-[0_0_0_1.5px_var(--ag-pine)]'
 };
 
-/** 9:16 "video review" tile. The progress bar fills over 45s while playing. */
-function VideoTile({ item, playing, onToggle }) {
+function formatDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  const total = Math.round(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+/** 9:16 "video review" tile supporting real `<video>` playback or stylized sample cards. */
+function VideoTile({ item, playing, onPlayingChange }) {
+  const videoRef = useRef(null);
+  const [progress, setProgress] = useState(0);
+  const [durationText, setDurationText] = useState(item.duration);
+  const hasVideo = Boolean(item.videoSrc);
+
+  const handleToggle = () => {
+    if (!hasVideo || !videoRef.current) {
+      onPlayingChange(!playing);
+      return;
+    }
+
+    const video = videoRef.current;
+    if (video.paused || video.ended) {
+      onPlayingChange(true);
+      const playPromise = video.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => onPlayingChange(false));
+      }
+    } else {
+      video.pause();
+      onPlayingChange(false);
+    }
+  };
+
   return (
     <div
       className="relative flex aspect-[9/16] max-h-[520px] w-full flex-col justify-between self-center overflow-hidden rounded-[20px] p-4 shadow-[0_30px_50px_-30px_rgba(0,0,0,.6),inset_0_0_0_1px_rgba(255,255,255,.14)] max-[900px]:max-w-[260px] max-[900px]:justify-self-center"
       style={{ background: `linear-gradient(165deg, rgba(255,255,255,.16), rgba(0,0,0,.25)), ${item.bg}` }}
     >
-      <span aria-hidden="true" className={`absolute -right-[40%] -top-[6%] h-[46%] w-[120%] opacity-50 ${SLAB} ${GRADIENT}`} />
-      <span aria-hidden="true" className={`absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 text-[clamp(54px,5vw,76px)] font-bold leading-[.98] tracking-[-.05em] text-white/92 ${SORA}`}>
-        {item.initials}
-      </span>
-      <div className="relative flex items-center justify-between gap-2">
+      {hasVideo ? (
+        <>
+          <video
+            ref={videoRef}
+            src={`${item.videoSrc}#t=0.001`}
+            playsInline
+            preload="metadata"
+            onLoadedMetadata={(event) => {
+              const formatted = formatDuration(event.currentTarget.duration);
+              if (formatted) setDurationText(formatted);
+            }}
+            onTimeUpdate={(event) => {
+              const { currentTime, duration } = event.currentTarget;
+              if (duration > 0) setProgress(Math.min(100, (currentTime / duration) * 100));
+            }}
+            onPlay={() => onPlayingChange(true)}
+            onPause={() => onPlayingChange(false)}
+            onEnded={(event) => {
+              event.currentTarget.currentTime = 0;
+              setProgress(0);
+              onPlayingChange(false);
+            }}
+            className="absolute inset-0 h-full w-full object-cover object-top"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,.45)_0%,transparent_28%,transparent_58%,rgba(0,0,0,.68)_100%)]"
+          />
+        </>
+      ) : (
+        <>
+          <span aria-hidden="true" className={`absolute -right-[40%] -top-[6%] h-[46%] w-[120%] opacity-50 ${SLAB} ${GRADIENT}`} />
+          <span aria-hidden="true" className={`absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 text-[clamp(54px,5vw,76px)] font-bold leading-[.98] tracking-[-.05em] text-white/92 ${SORA}`}>
+            {item.initials}
+          </span>
+        </>
+      )}
+
+      <div className="pointer-events-none relative z-[1] flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-black/28 px-[9px] py-[5px] text-[11.5px] font-semibold text-white backdrop-blur-[6px]">
           <i className="size-[7px] rounded-full bg-(--ag-orchid)" />
           Video review
         </span>
         <span className="inline-flex items-center rounded-[8px] bg-black/28 px-[9px] py-[5px] text-[11.5px] font-semibold text-white backdrop-blur-[6px]">
-          {item.duration}
+          {hasVideo ? durationText : item.duration}
         </span>
       </div>
+
       <button
         type="button"
-        aria-label={playing ? 'Pause video review' : 'Play video review'}
-        onClick={onToggle}
-        className="absolute left-1/2 top-[70%] flex size-[62px] -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-0 bg-white/94 text-(--ag-pine) shadow-[0_14px_30px_-12px_rgba(0,0,0,.6)] transition-[scale] duration-200 hover:scale-[1.06]"
+        aria-label={playing ? `Pause ${item.name} video review` : `Play ${item.name} video review`}
+        onClick={handleToggle}
+        className="group/video absolute inset-0 z-[1] cursor-pointer border-0 bg-transparent p-0 focus-visible:outline-none"
       >
-        {playing ? <FilledIcon name="pause" className="size-5" /> : <FilledIcon name="play" className="ml-[3px] size-[22px]" />}
+        <span
+          className={`absolute left-1/2 top-[70%] flex size-[62px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/94 text-(--ag-pine) shadow-[0_14px_30px_-12px_rgba(0,0,0,.6)] transition-[opacity,scale] duration-200 group-hover/video:scale-[1.06] group-focus-visible/video:ring-3 group-focus-visible/video:ring-white ${
+            hasVideo && playing
+              ? 'opacity-0 group-hover/video:opacity-100 group-focus-visible/video:opacity-100'
+              : 'opacity-100'
+          }`}
+        >
+          {playing ? <FilledIcon name="pause" className="size-5" /> : <FilledIcon name="play" className="ml-[3px] size-[22px]" />}
+        </span>
       </button>
-      <div className="relative flex flex-col gap-2">
+
+      <div className="pointer-events-none relative z-[1] flex flex-col gap-2">
         <div className="h-1 overflow-hidden rounded-[2px] bg-white/28">
-          <i className={`block h-full bg-white ${playing ? 'w-full transition-[width] duration-[45s] ease-linear' : 'w-0'}`} />
+          {hasVideo ? (
+            <i className="block h-full bg-white transition-[width] duration-150 ease-linear" style={{ width: `${progress}%` }} />
+          ) : (
+            <i className={`block h-full bg-white ${playing ? 'w-full transition-[width] duration-[45s] ease-linear' : 'w-0'}`} />
+          )}
         </div>
         <div className="flex justify-between text-[12px] font-semibold text-white/90">
           <span>{item.name}</span>
@@ -51,7 +131,7 @@ function VideoTile({ item, playing, onToggle }) {
 
 /**
  * Review carousel: a large card for the selected person plus a picker list.
- *  - items: [{ name, role, initials, bg, duration, tag, quote }]
+ *  - items: [{ name, role, initials, bg, duration, tag, quote, videoSrc? }]
  *  - activeRing: outline colour of the selected person ('blue' | 'pine')
  */
 export default function TestimonialsSection({
@@ -79,7 +159,7 @@ export default function TestimonialsSection({
             style={{ background: item.bg }}
           >
             <span aria-hidden="true" className={`absolute -right-20 -top-[60px] h-[230px] w-[320px] opacity-30 ${SLAB} ${GRADIENT}`} />
-            <VideoTile item={item} playing={playing} onToggle={() => setPlaying((value) => !value)} />
+            <VideoTile key={`${index}-${item.name}`} item={item} playing={playing} onPlayingChange={setPlaying} />
 
             <div className="relative flex min-w-0 flex-col gap-5 py-[22px] max-[900px]:gap-[18px] max-[900px]:pb-4 max-[900px]:pl-1 max-[900px]:pr-1 max-[900px]:pt-1">
               <div className="flex items-start justify-between gap-3">

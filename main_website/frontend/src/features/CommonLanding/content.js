@@ -144,6 +144,16 @@ export const RECRUITER_FEATURES = [
 ];
 
 export const STUDENT_TESTIMONIALS = [
+  {
+    name: 'Rishmika',
+    role: 'Placed as Project Associate · 5 LPA',
+    initials: 'R',
+    bg: '#023836',
+    duration: '0:29',
+    tag: 'Placed via AlignGrad',
+    videoSrc: '/videos/student-review-1.mp4',
+    quote: 'AlignGrad is a platform where real talent is connected with genuine hiring platforms. If you are a fresher and looking for job opportunity, reach out to AlignGrad.'
+  },
   { name: 'Ananya Rao', role: 'Final-year B.Tech, Hyderabad', initials: 'AR', bg: '#0167F6', duration: '0:42', tag: 'React, verified at 84%', quote: 'I had no campus placement calls. Passing the React test put my profile in front of recruiters who were already looking for exactly that skill.' },
   { name: 'Sana Qureshi', role: 'BCA graduate, Pune', initials: 'SQ', bg: '#6378F9', duration: '0:38', tag: 'SQL, from 48 to 78', quote: 'The SQL test showed me exactly where I was weak. I took the course, retook a fresh test, and cleared it the second time.' },
   { name: 'Rohit Das', role: 'Freelance UI designer, Kolkata', initials: 'RD', bg: '#B42FB8', duration: '0:51', tag: 'First paid gig', quote: 'My first paid gig came through AlignGrad. The brief, the chat and my submission all lived in one place.' },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CANDIDATE_TOUR_STEPS, RECRUITER_TOUR_STEPS, SAMPLE_TALENTS, PIPELINE_LANES } from '../content';
-import { Kicker, Lede, SectionTitle, Pill, ScoreRing, BrowserWindow } from '../../../components/landing/ui';
+import { Kicker, Lede, SectionTitle, Pill, ScoreRing, BrowserWindow, BrandLogoBadge } from '../../../components/landing/ui';
 import { WRAP, SECTION, ANCHOR, SORA, SWAP, buttonClass } from '../../../components/landing/classNames';
 
 const AUTO_ADVANCE_MS = 5200;
@@ -62,7 +62,7 @@ function ApplyScreen() {
   return (
     <>
       <div className="flex items-center gap-3">
-        <span className={`flex size-[42px] items-center justify-center bg-(--ag-blue) font-bold text-white ${SORA}`}>N</span>
+        <BrandLogoBadge size="md" />
         <div>
           <div className={WIN_TITLE}>Frontend developer intern</div>
           <div className="text-[12.5px] text-(--ag-mute)">Nimbus Labs, Bengaluru</div>

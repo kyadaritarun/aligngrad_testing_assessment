@@ -11,8 +11,8 @@ import LearnSection from '../components/LearnSection';
 import PartnerSection from '../components/PartnerSection';
 import LandingFooter from '../components/LandingFooter';
 
-/* The reference design shows these reviews selected. */
-const INITIAL_STUDENT_REVIEW = 1; // Sana Qureshi
+/* Show real student video review first alongside reference recruiter selection. */
+const INITIAL_STUDENT_REVIEW = 0; // Rishmika
 const INITIAL_RECRUITER_REVIEW = 4; // Neha Kulkarni
 
 const FOCUS_RING =
