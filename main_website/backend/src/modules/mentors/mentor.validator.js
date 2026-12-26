@@ -108,11 +108,44 @@ const markNotificationsSchema = {
   }).optional().default({})
 };
 
+const isoTime = z.string().refine((value) => !Number.isNaN(Date.parse(value)), { message: 'Invalid timestamp' });
+const chatFileUrl = z
+  .string()
+  .trim()
+  .max(600)
+  .url('Invalid attachment URL')
+  .refine((value) => /^https?:\/\//i.test(value), { message: 'Invalid attachment URL' });
+
+const getMentorshipMessagesSchema = {
+  params: z.object({
+    requestId: z.string().trim().min(1, 'Request ID is required').max(64)
+  }),
+  query: z.object({
+    after: isoTime.optional(),
+    before: isoTime.optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional()
+  }).optional().default({})
+};
+
+const sendMentorshipMessageSchema = {
+  params: z.object({
+    requestId: z.string().trim().min(1, 'Request ID is required').max(64)
+  }),
+  body: z.object({
+    text: z.string().max(2000, 'Message cannot exceed 2000 characters').optional().nullable(),
+    fileUrl: chatFileUrl.or(z.literal('')).optional().nullable()
+  }).refine((d) => (d.text && d.text.trim()) || (d.fileUrl && d.fileUrl.trim()), {
+    message: 'Write a message or attach a file.'
+  })
+};
+
 module.exports = {
   mentorProfileBodyShape,
   updateMentorProfileSchema,
   createMentorshipRequestSchema,
   respondMentorshipSchema,
   withdrawMentorshipSchema,
-  markNotificationsSchema
+  markNotificationsSchema,
+  getMentorshipMessagesSchema,
+  sendMentorshipMessageSchema
 };

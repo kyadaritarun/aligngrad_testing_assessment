@@ -1,4 +1,5 @@
 const mentorService = require('./mentor.service');
+const mentorChatService = require('./mentorChat.service');
 const { sendError } = require('../../shared/http/sendError');
 
 function requireMentor(req, res) {
@@ -108,5 +109,27 @@ exports.markNotificationsRead = async (req, res) => {
     res.json(result);
   } catch (err) {
     sendError(res, err, err.statusCode || 500, 'Could not update notifications');
+  }
+};
+
+exports.getMentorshipMessages = async (req, res) => {
+  try {
+    const data = await mentorChatService.getMentorshipMessages(req.user.id, req.params.requestId, {
+      after: req.query.after,
+      before: req.query.before,
+      limit: req.query.limit
+    });
+    res.json({ success: true, ...data });
+  } catch (err) {
+    sendError(res, err, err.statusCode || 500, 'Could not load mentorship chat');
+  }
+};
+
+exports.sendMentorshipMessage = async (req, res) => {
+  try {
+    const message = await mentorChatService.sendMentorshipMessage(req.user.id, req.params.requestId, req.body);
+    res.status(201).json({ success: true, message });
+  } catch (err) {
+    sendError(res, err, err.statusCode || 500, 'Could not send message');
   }
 };

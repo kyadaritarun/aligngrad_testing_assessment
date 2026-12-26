@@ -9,7 +9,9 @@ const {
   createMentorshipRequestSchema,
   respondMentorshipSchema,
   withdrawMentorshipSchema,
-  markNotificationsSchema
+  markNotificationsSchema,
+  getMentorshipMessagesSchema,
+  sendMentorshipMessageSchema
 } = require('./mentor.validator');
 
 router.use(authMiddleware);
@@ -28,5 +30,9 @@ router.patch('/requests/:requestId/withdraw', relaxedLimit, validate(withdrawMen
 
 // Shared user notifications mark-read (Mentor & Student)
 router.post('/notifications/read', relaxedLimit, validate(markNotificationsSchema), controller.markNotificationsRead);
+
+// 1:1 Mentorship Chat (Student & Mentor participants after request ACCEPTED)
+router.get('/requests/:requestId/messages', relaxedLimit, validate(getMentorshipMessagesSchema), controller.getMentorshipMessages);
+router.post('/requests/:requestId/messages', relaxedLimit, validate(sendMentorshipMessageSchema), controller.sendMentorshipMessage);
 
 module.exports = router;

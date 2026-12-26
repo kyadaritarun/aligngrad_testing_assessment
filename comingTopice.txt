@@ -1,0 +1,5 @@
+Become an Affiliate
+mentor portal      ( chnage inmain_website/frontend/src/features/CommonLanding/components/LandingFooter.jsx )
+admin sidchangese Mentors   ( chnage in admin_ws/frontend/src/app/navigation.js line 13 )
+student sidchangese find mentors ( chnage inmin_ws/frontend/src/features/Student/pages/StudentLayout.jsx line 460 )
+

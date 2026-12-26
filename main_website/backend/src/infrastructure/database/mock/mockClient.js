@@ -138,6 +138,7 @@ const mockClient = {
   visitorAttribution: simpleTable('visitorAttributions', { unique: [['visitorIdHash']] }),
   mentorProfile: simpleTable('mentorProfiles', { unique: [['userId']] }),
   mentorshipRequest: simpleTable('mentorshipRequests'),
+  mentorshipMessage: simpleTable('mentorshipMessages'),
   notification: simpleTable('notifications'),
   // Interactive and array transactions. The mock runs on one event loop, so the
   // callback simply gets the mock client (no rollback).

@@ -870,6 +870,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
             {activeTab === 'mentors' && (
               <MentorsPage
                 token={token}
+                user={user}
                 profile={profileData}
                 goToTab={goToTab}
                 onNotify={(message, type = 'success') => setAlertConfig({ message, type })}

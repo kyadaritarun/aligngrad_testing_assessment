@@ -3,6 +3,7 @@ const { prisma } = require('../../infrastructure/database');
 const { sendMail } = require('../../infrastructure/email');
 const { notifyUserNotification } = require('../gigs/gigRealtime');
 const { mentorProfileBodyShape } = require('./mentor.validator');
+const { loadChatSummaryByRequest } = require('./mentorChat.service');
 const { buildMentorRequestReceivedEmail, buildMentorshipDecisionEmail } = require('./mentor.email');
 
 function initialVerificationStatus() {
@@ -143,6 +144,11 @@ async function getMentorDashboard(mentorUserId) {
     : [];
   const roleById = new Map(careerRoles.map((r) => [r.id, r]));
 
+  const chatRequestIds = requests
+    .filter((r) => r.status === 'ACCEPTED' || r.status === 'COMPLETED')
+    .map((r) => r.id);
+  const { unreadByRequest, lastMessageByRequest } = await loadChatSummaryByRequest(chatRequestIds, mentorUserId);
+
   const enrichedRequests = requests.map((reqRow) => {
     const sUser = userById.get(reqRow.studentUserId);
     const sProf = profileByUserId.get(reqRow.studentUserId);
@@ -164,6 +170,8 @@ async function getMentorDashboard(mentorUserId) {
       mentorResponseNote: reqRow.mentorResponseNote || null,
       respondedAt: reqRow.respondedAt || null,
       createdAt: reqRow.createdAt,
+      unreadCount: unreadByRequest.get(reqRow.id) || 0,
+      lastMessage: lastMessageByRequest.get(reqRow.id) || null,
       student: {
         name: sProf?.name || 'Candidate',
         email: reqRow.status === 'ACCEPTED' ? (sUser?.email || '') : '',
@@ -184,6 +192,7 @@ async function getMentorDashboard(mentorUserId) {
   const pendingCount = requests.filter((r) => r.status === 'PENDING').length;
   const activeMenteesCount = requests.filter((r) => r.status === 'ACCEPTED').length;
   const completedCount = requests.filter((r) => r.status === 'COMPLETED').length;
+  const unreadMessagesCount = enrichedRequests.reduce((sum, r) => sum + (r.unreadCount || 0), 0);
 
   return {
     profile: {
@@ -196,6 +205,7 @@ async function getMentorDashboard(mentorUserId) {
       pendingCount,
       activeMenteesCount,
       completedCount,
+      unreadMessagesCount,
       totalRequests: requests.length,
       maxMentees: profile.maxMentees || 5,
       availableSlots: Math.max(0, (profile.maxMentees || 5) - activeMenteesCount)
@@ -609,6 +619,10 @@ async function listStudentMentorships(studentUserId) {
 
   const profById = new Map(mentorProfiles.map((m) => [m.userId, m]));
   const userById = new Map(mentorUsers.map((u) => [u.id, u]));
+  const chatRequestIds = requests
+    .filter((r) => r.status === 'ACCEPTED' || r.status === 'COMPLETED')
+    .map((r) => r.id);
+  const { unreadByRequest, lastMessageByRequest } = await loadChatSummaryByRequest(chatRequestIds, studentUserId);
 
   const items = requests.map((r) => {
     const mp = profById.get(r.mentorUserId);
@@ -622,6 +636,8 @@ async function listStudentMentorships(studentUserId) {
       mentorResponseNote: r.mentorResponseNote || null,
       respondedAt: r.respondedAt || null,
       createdAt: r.createdAt,
+      unreadCount: unreadByRequest.get(r.id) || 0,
+      lastMessage: lastMessageByRequest.get(r.id) || null,
       mentor: {
         name: mp?.name || 'Mentor',
         profession: mp?.profession || '',

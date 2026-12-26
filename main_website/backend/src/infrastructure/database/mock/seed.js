@@ -53,6 +53,7 @@ const mockDb = {
   visitorAttributions: [],
   mentorProfiles: [],
   mentorshipRequests: [],
+  mentorshipMessages: [],
   notifications: []
 };
 

@@ -18,14 +18,15 @@ import {
   markMentorshipNotificationsRead,
   withdrawMentorshipRequest
 } from '../../Mentor/mentorApi';
+import { getRealtime } from '../../../services/realtime';
 import MentorProfileModal from './MentorProfileModal';
 import MentorshipRequestModal from './MentorshipRequestModal';
 import MentorshipRequestsSection from './MentorshipRequestsSection';
 
 const MENTOR_GRID_COLS =
-  'md:grid md:grid-cols-[minmax(250px,1.5fr)_minmax(180px,1.05fr)_minmax(170px,1.1fr)_minmax(205px,auto)] md:items-center md:gap-4';
+  'md:grid md:grid-cols-[minmax(190px,1.3fr)_minmax(135px,0.85fr)_minmax(145px,0.9fr)_minmax(165px,1.1fr)_minmax(180px,auto)] md:items-center md:gap-4';
 
-export default function MentorsPage({ token, onNotify }) {
+export default function MentorsPage({ token, user, profile, onNotify }) {
   const [tab, setTab] = useState('directory');
   const [requestFilter, setRequestFilter] = useState('ALL');
   const [mentors, setMentors] = useState([]);
@@ -90,6 +91,31 @@ export default function MentorsPage({ token, onNotify }) {
     };
   }, [token, applyMentorPayload]);
 
+  const refreshRequestsQuiet = useCallback(async () => {
+    try {
+      const myRes = await fetchStudentMentorships(token);
+      setMyRequests(myRes.requests || []);
+      setNotifications(myRes.notifications || []);
+      setUnreadCount(myRes.unreadNotificationsCount || 0);
+    } catch {
+      // Non-fatal background refresh
+    }
+  }, [token]);
+
+  useEffect(() => {
+    const socket = getRealtime(token);
+    if (!socket) return undefined;
+    const onChanged = () => {
+      refreshRequestsQuiet();
+    };
+    socket.on('notification:new', onChanged);
+    socket.on('mentorship:chat-changed', onChanged);
+    return () => {
+      socket.off('notification:new', onChanged);
+      socket.off('mentorship:chat-changed', onChanged);
+    };
+  }, [token, refreshRequestsQuiet]);
+
   const filteredMentors = useMemo(() => {
     const needle = search.trim().toLowerCase();
     return mentors.filter((m) => {
@@ -122,6 +148,10 @@ export default function MentorsPage({ token, onNotify }) {
   );
   const pendingCount = useMemo(
     () => myRequests.filter((r) => r.status === 'PENDING').length,
+    [myRequests]
+  );
+  const unreadChatCount = useMemo(
+    () => myRequests.reduce((sum, r) => sum + (Number(r.unreadCount) || 0), 0),
     [myRequests]
   );
   const filteredRequests = useMemo(() => {
@@ -213,13 +243,6 @@ export default function MentorsPage({ token, onNotify }) {
               }`}
             >
               <span>Browse Mentors</span>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[11px] font-bold leading-none ${
-                  tab === 'directory' ? 'bg-[#0167F6] text-white' : 'bg-[#E2E8F0] text-[#475569]'
-                }`}
-              >
-                {mentors.length}
-              </span>
             </button>
 
             <button
@@ -235,13 +258,11 @@ export default function MentorsPage({ token, onNotify }) {
               }`}
             >
               <span>My Mentors &amp; Requests</span>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[11px] font-bold leading-none ${
-                  tab === 'mine' ? 'bg-[#0167F6] text-white' : 'bg-[#E2E8F0] text-[#475569]'
-                }`}
-              >
-                {myRequests.length}
-              </span>
+              {unreadChatCount + unreadCount > 0 ? (
+                <span className="px-2 py-0.5 rounded-full bg-[#0167F6] text-white text-[11px] font-bold leading-none">
+                  {unreadChatCount + unreadCount} new
+                </span>
+              ) : null}
             </button>
           </div>
 
@@ -258,29 +279,6 @@ export default function MentorsPage({ token, onNotify }) {
               <Sparkles className={`w-3.5 h-3.5 ${matchedOnly ? 'text-white' : 'text-[#0167F6]'}`} />
               <span>Matches my Career Goal</span>
             </button>
-          ) : null}
-
-          {tab === 'mine' && myRequests.length > 0 ? (
-            <div className="mb-2 inline-flex items-center rounded-full bg-white border border-[#E2E8F0] p-1 shadow-2xs">
-              {[
-                { key: 'ALL', label: `All (${myRequests.length})` },
-                { key: 'ACCEPTED', label: `Accepted (${acceptedCount})` },
-                { key: 'PENDING', label: `Pending (${pendingCount})` }
-              ].map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setRequestFilter(opt.key)}
-                  className={`px-3 py-1 rounded-full text-xs cursor-pointer transition-colors ${
-                    requestFilter === opt.key
-                      ? 'bg-[#0167F6] text-white font-bold shadow-2xs'
-                      : 'text-[#475569] hover:text-[#0F172A] font-medium'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
           ) : null}
         </div>
 
@@ -352,7 +350,8 @@ export default function MentorsPage({ token, onNotify }) {
                   className={`hidden ${MENTOR_GRID_COLS} bg-[#F8FAFC] border-b border-[#E2E8F0] px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider text-[#64748B]`}
                 >
                   <div>Mentor</div>
-                  <div>Experience &amp; Education</div>
+                  <div>Experience</div>
+                  <div>Education</div>
                   <div>Mentorship Topics</div>
                   <div className="text-right">Action</div>
                 </div>
@@ -409,26 +408,35 @@ export default function MentorsPage({ token, onNotify }) {
                           </div>
                         </div>
 
-                        {/* Column 2: Experience & Education */}
-                        <div className="space-y-1.5 text-xs text-[#475569] min-w-0">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <Briefcase className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
-                            <span className="truncate">
-                              {mentor.experienceYears} yrs exp · {mentor.sessionFormat}
-                            </span>
-                          </div>
-                          {firstEdu ? (
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <GraduationCap className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
-                              <span className="truncate">
-                                {firstEdu.degree}
-                                {firstEdu.institution ? ` · ${firstEdu.institution}` : ''}
-                              </span>
+                        {/* Column 2: Experience */}
+                        <div className="flex items-start gap-1.5 text-xs text-[#475569] min-w-0">
+                          <Briefcase className="w-3.5 h-3.5 text-[#64748B] shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[#0F172A] truncate">
+                              {mentor.experienceYears} yrs exp
                             </div>
-                          ) : null}
+                            <div className="text-[11px] text-[#64748B] truncate">{mentor.sessionFormat}</div>
+                          </div>
                         </div>
 
-                        {/* Column 3: Mentorship Topics */}
+                        {/* Column 3: Education */}
+                        <div className="text-xs text-[#475569] min-w-0">
+                          {firstEdu ? (
+                            <div className="flex items-start gap-1.5 min-w-0">
+                              <GraduationCap className="w-3.5 h-3.5 text-[#64748B] shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-[#0F172A] truncate">{firstEdu.degree}</div>
+                                {firstEdu.institution ? (
+                                  <div className="text-[11px] text-[#64748B] truncate">{firstEdu.institution}</div>
+                                ) : null}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-[#94A3B8]">—</span>
+                          )}
+                        </div>
+
+                        {/* Column 4: Mentorship Topics */}
                         <div className="flex flex-wrap gap-1.5">
                           {displayedTopics.map((t) => (
                             <span
@@ -490,12 +498,18 @@ export default function MentorsPage({ token, onNotify }) {
         ) : (
           <MentorshipRequestsSection
             requests={filteredRequests}
-            totalCount={myRequests.length}
+            allCount={myRequests.length}
+            acceptedCount={acceptedCount}
+            pendingCount={pendingCount}
             requestFilter={requestFilter}
+            onChangeFilter={setRequestFilter}
             onResetFilter={() => setRequestFilter('ALL')}
             onBrowseMentors={() => setTab('directory')}
             onWithdraw={handleWithdraw}
             onNotify={onNotify}
+            token={token}
+            currentUserId={user?.id || profile?.userId || profile?.id}
+            onMessagesRead={refreshRequestsQuiet}
           />
         )}
       </div>

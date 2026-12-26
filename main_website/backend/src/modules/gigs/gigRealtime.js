@@ -74,6 +74,22 @@ function notifyUserNotification(userId, payload = {}) {
   }
 }
 
+/**
+ * Signals both participants of an accepted mentorship request that their chat has new messages.
+ * Only the requestId is pushed; the client fetches via GET /mentors/requests/:requestId/messages.
+ */
+function notifyMentorshipChat({ requestId, studentUserId, mentorUserId } = {}) {
+  if (!io || !requestId) return;
+  try {
+    const payload = { requestId };
+    for (const id of new Set([studentUserId, mentorUserId].filter(Boolean))) {
+      io.to(roomFor(id)).emit('mentorship:chat-changed', payload);
+    }
+  } catch (err) {
+    console.error('[realtime] could not notify mentorship chat:', err.message);
+  }
+}
+
 /** Disconnects every socket and stops accepting new ones (graceful shutdown). */
 async function closeRealtime() {
   if (!io) return;
@@ -82,4 +98,11 @@ async function closeRealtime() {
   await new Promise((resolve) => closing.close(() => resolve()));
 }
 
-module.exports = { attachRealtime, closeRealtime, notifyGigChat, notifyUserNotification, roomFor };
+module.exports = {
+  attachRealtime,
+  closeRealtime,
+  notifyGigChat,
+  notifyMentorshipChat,
+  notifyUserNotification,
+  roomFor
+};

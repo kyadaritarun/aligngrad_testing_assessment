@@ -1,23 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  Award,
-  BadgeCheck,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
-  ExternalLink,
   Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
   RefreshCw,
   ShieldAlert,
-  UserCheck,
   UserCog,
   Users,
-  X,
-  XCircle
+  X
 } from 'lucide-react';
 import ThemeToggle from '../../../components/ui/ThemeToggle';
 import SidebarNavItem from '../../../components/ui/SidebarNavItem';
@@ -30,6 +24,10 @@ import {
 } from '../mentorApi';
 import MentorProfileForm from '../components/MentorProfileForm';
 import MentorNotificationBell from '../components/MentorNotificationBell';
+import MentorshipChatDrawer from '../components/MentorshipChatDrawer';
+import MentorMenteesWorkspace from '../components/MentorMenteesWorkspace';
+import MentorDashboardView from '../components/MentorDashboardView';
+import MentorRequestsView from '../components/MentorRequestsView';
 import {
   applySingleFieldError,
   focusFirstFieldError,
@@ -37,23 +35,6 @@ import {
   removeFieldError,
   validateMentorProfileForm
 } from '../mentorFormValidation';
-
-const STATUS_BADGE = {
-  PENDING: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
-  ACCEPTED: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-  DECLINED: 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30',
-  COMPLETED: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30',
-  WITHDRAWN: 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30'
-};
-
-function formatDate(d) {
-  if (!d) return '—';
-  try {
-    return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  } catch {
-    return '—';
-  }
-}
 
 export default function MentorLayout({ user, token, activeTab, setActiveTab, handleLogout, theme, toggleTheme }) {
   const [data, setData] = useState(null);
@@ -65,6 +46,7 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
   // Requests filter & action modal
   const [requestFilter, setRequestFilter] = useState('PENDING');
   const [actionModal, setActionModal] = useState(null); // { req, action: 'ACCEPT' | 'DECLINE' | 'COMPLETE' }
+  const [chatRequest, setChatRequest] = useState(null);
   const [actionNote, setActionNote] = useState('');
   const [acting, setActing] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -91,22 +73,36 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
     }
   }, [token]);
 
+  const refreshDashboardQuiet = useCallback(async () => {
+    try {
+      const res = await fetchMentorDashboard(token);
+      setData(res);
+    } catch {
+      // Non-fatal background refresh
+    }
+  }, [token]);
+
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
 
-  // Listen for realtime notifications from Socket.IO
+  // Listen for realtime notifications & chat events from Socket.IO
   useEffect(() => {
     const socket = getRealtime(token);
     if (!socket) return undefined;
     const onNotif = () => {
       loadDashboard();
     };
+    const onChat = () => {
+      refreshDashboardQuiet();
+    };
     socket.on('notification:new', onNotif);
+    socket.on('mentorship:chat-changed', onChat);
     return () => {
       socket.off('notification:new', onNotif);
+      socket.off('mentorship:chat-changed', onChat);
     };
-  }, [token, loadDashboard]);
+  }, [token, loadDashboard, refreshDashboardQuiet]);
 
   const handleMarkAllRead = async () => {
     try {
@@ -224,12 +220,11 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
   const profile = data?.profile;
   const stats = data?.stats || { pendingCount: 0, activeMenteesCount: 0, completedCount: 0, maxMentees: 5, availableSlots: 5 };
   const requests = data?.requests || [];
-  const filteredRequests = requestFilter === 'ALL' ? requests : requests.filter((r) => r.status === requestFilter);
 
   const navItems = [
     { id: 'dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { id: 'requests', icon: Inbox, label: `Requests${stats.pendingCount ? ` (${stats.pendingCount})` : ''}` },
-    { id: 'mentees', icon: Users, label: 'My Mentees' },
+    { id: 'mentees', icon: Users, label: `My Mentees${stats.unreadMessagesCount ? ` (${stats.unreadMessagesCount})` : ''}` },
     { id: 'profile', icon: UserCog, label: 'Mentor Profile' }
   ];
 
@@ -358,11 +353,23 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
 
       {/* Main Content */}
       <main
-        className={`${isExpanded ? 'md:ml-64' : 'md:ml-20'} bg-[#F4F6FE] dark:bg-background pt-20 md:pt-8 p-5 sm:p-8 flex-1 min-w-0 min-h-screen transition-[margin] duration-300`}
+        className={`${isExpanded ? 'md:ml-64' : 'md:ml-20'} bg-[#F4F6FE] bg-[radial-gradient(900px_320px_at_100%_-140px,rgba(250,145,253,0.18),transparent_70%),radial-gradient(800px_300px_at_0%_-120px,rgba(1,103,246,0.12),transparent_70%)] bg-no-repeat dark:bg-background dark:bg-none ${
+          activeTab === 'mentees'
+            ? 'pt-20 md:pt-5 px-5 sm:px-7 pb-5 lg:h-screen lg:overflow-hidden flex flex-col'
+            : 'pt-20 md:pt-8 p-5 sm:p-8 min-h-screen'
+        } flex-1 min-w-0 transition-[margin] duration-300`}
       >
-        <div className="max-w-6xl mx-auto space-y-6">
+        <div
+          className={`${
+            activeTab === 'mentees'
+              ? 'max-w-7xl w-full flex-1 min-h-0 flex flex-col space-y-4'
+              : activeTab === 'dashboard'
+                ? 'max-w-[1240px] space-y-6'
+                : 'max-w-6xl space-y-6'
+          } mx-auto`}
+        >
           {/* Header Row */}
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 shrink-0">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold text-heading">
                 {activeTab === 'dashboard'
@@ -373,9 +380,6 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
                   ? 'Active Mentees'
                   : 'Mentor Profile & Credentials'}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1">
-                {profile?.profession ? `${profile.profession}${profile.organization ? ` · ${profile.organization}` : ''}` : 'Manage your mentorship workspace'}
-              </p>
             </div>
 
             <div className="flex items-center gap-2.5">
@@ -474,226 +478,37 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
               </div>
             </form>
           ) : activeTab === 'mentees' ? (
-            <section className="space-y-4">
-              {(data?.mentees || []).length === 0 ? (
-                <div className="rounded-2xl bg-surface-container-lowest border border-outline-variant p-10 text-center space-y-2">
-                  <Users className="w-8 h-8 text-slate-400 mx-auto" />
-                  <h2 className="text-base font-bold text-heading">No Active Mentees Yet</h2>
-                  <p className="text-xs sm:text-sm text-slate-500">
-                    When you accept incoming student mentorship requests, those students appear here with their contact info and skills.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid md:grid-cols-2 gap-4">
-                  {(data?.mentees || []).map((m) => (
-                    <div key={m.id} className="rounded-2xl bg-surface-container-lowest border border-outline-variant p-5 space-y-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="font-bold text-heading text-base">{m.student.name}</div>
-                          <div className="text-xs text-slate-500">
-                            {m.student.educationSummary || m.student.regNo}
-                          </div>
-                          <div className="text-xs text-primary font-semibold mt-1">Topic: {m.topic}</div>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-700 border border-emerald-500/30">
-                          Active Mentee
-                        </span>
-                      </div>
-
-                      <div className="rounded-xl bg-background border border-outline-variant p-3 text-xs space-y-1">
-                        <div><strong>Email:</strong> {m.student.email || '—'}</div>
-                        {m.student.phone ? <div><strong>Phone:</strong> {m.student.phone}</div> : null}
-                        {m.mentorResponseNote ? <div><strong>Your Note:</strong> {m.mentorResponseNote}</div> : null}
-                      </div>
-
-                      {m.student.verifiedSkills?.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {m.student.verifiedSkills.slice(0, 5).map((sk) => (
-                            <span
-                              key={sk.name}
-                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary"
-                            >
-                              <BadgeCheck className="w-3 h-3" />
-                              {sk.name} ({sk.rating}/10)
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-outline-variant">
-                        {m.student.publicProfile && m.student.username ? (
-                          <a
-                            href={`/u/${encodeURIComponent(m.student.username)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                          >
-                            <span>View Verified Profile</span>
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        ) : <span />}
-                        <button
-                          type="button"
-                          onClick={() => openActionModal(m, 'COMPLETE')}
-                          className="px-3 py-1.5 rounded-lg border border-outline-variant text-xs font-semibold hover:bg-surface-container cursor-pointer"
-                        >
-                          Mark Completed
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+            <MentorMenteesWorkspace
+              requests={requests}
+              token={token}
+              currentUserId={user?.id}
+              onOpenAction={openActionModal}
+              onMessagesRead={refreshDashboardQuiet}
+              onNotify={setBanner}
+            />
+          ) : activeTab === 'dashboard' ? (
+            <MentorDashboardView
+              profile={profile}
+              stats={stats}
+              requests={requests}
+              mentees={data?.mentees || []}
+              onNavigate={setActiveTab}
+              onOpenRequestFilter={(filter) => {
+                setRequestFilter(filter);
+                setActiveTab('requests');
+              }}
+              onOpenChat={(reqRow) => setChatRequest(reqRow)}
+              onOpenAction={openActionModal}
+            />
           ) : (
-            /* Dashboard & Requests View */
-            <div className="space-y-6">
-              {activeTab === 'dashboard' ? (
-                <section className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className="rounded-2xl bg-surface-container-lowest border border-outline-variant p-5">
-                    <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span>Pending Requests</span>
-                      <Inbox className="w-4 h-4 text-amber-500" />
-                    </div>
-                    <div className="text-2xl font-bold text-heading mt-2">{stats.pendingCount}</div>
-                    <div className="text-[11px] text-slate-500 mt-1">Students waiting on response</div>
-                  </div>
-                  <div className="rounded-2xl bg-surface-container-lowest border border-outline-variant p-5">
-                    <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span>Active Mentees</span>
-                      <UserCheck className="w-4 h-4 text-emerald-600" />
-                    </div>
-                    <div className="text-2xl font-bold text-heading mt-2">
-                      {stats.activeMenteesCount} / {stats.maxMentees}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-1">{stats.availableSlots} open slot(s) remaining</div>
-                  </div>
-                  <div className="rounded-2xl bg-surface-container-lowest border border-outline-variant p-5">
-                    <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span>Completed</span>
-                      <Award className="w-4 h-4 text-primary" />
-                    </div>
-                    <div className="text-2xl font-bold text-heading mt-2">{stats.completedCount}</div>
-                    <div className="text-[11px] text-slate-500 mt-1">{stats.totalRequests} lifetime requests</div>
-                  </div>
-                  <div className="rounded-2xl bg-surface-container-lowest border border-outline-variant p-5">
-                    <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span>Directory Visibility</span>
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    </div>
-                    <div className="text-lg font-bold text-heading mt-2">
-                      {profile?.verificationStatus === 'APPROVED'
-                        ? profile.acceptingRequests
-                          ? 'Live for Students'
-                          : 'Paused'
-                        : profile?.verificationStatus || 'PENDING'}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-1">
-                      {profile?.experienceYears || 0} yrs exp · {(profile?.certifications || []).length} certs
-                    </div>
-                  </div>
-                </section>
-              ) : null}
-
-              {/* Requests Queue */}
-              <section className="rounded-2xl bg-surface-container-lowest border border-outline-variant overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-outline-variant">
-                  <div className="flex flex-wrap gap-2">
-                    {['PENDING', 'ACCEPTED', 'DECLINED', 'COMPLETED', 'ALL'].map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => setRequestFilter(f)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-colors ${
-                          requestFilter === f
-                            ? 'bg-primary text-on-primary'
-                            : 'bg-background text-on-surface border border-outline-variant'
-                        }`}
-                      >
-                        {f === 'ALL' ? `All (${requests.length})` : `${f[0] + f.slice(1).toLowerCase()} (${requests.filter((r) => r.status === f).length})`}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {filteredRequests.length === 0 ? (
-                  <div className="p-10 text-center text-sm text-slate-500">
-                    No {requestFilter === 'ALL' ? '' : requestFilter.toLowerCase()} mentorship requests right now.
-                  </div>
-                ) : (
-                  <div className="divide-y divide-outline-variant/60">
-                    {filteredRequests.map((reqRow) => (
-                      <div key={reqRow.id} className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                        <div className="space-y-2 max-w-3xl">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-heading text-base">{reqRow.student.name}</span>
-                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${STATUS_BADGE[reqRow.status] || STATUS_BADGE.PENDING}`}>
-                              {reqRow.status}
-                            </span>
-                            <span className="text-xs text-slate-400">· Requested {formatDate(reqRow.createdAt)}</span>
-                          </div>
-
-                          <div className="text-xs text-slate-600 dark:text-slate-300">
-                            {reqRow.student.educationSummary ? `${reqRow.student.educationSummary} · ` : ''}
-                            <strong>Topic:</strong> <span className="text-primary font-semibold">{reqRow.topic}</span>
-                          </div>
-
-                          <p className="text-sm text-on-surface bg-background rounded-xl border border-outline-variant p-3">
-                            {reqRow.message}
-                          </p>
-
-                          <div className="flex flex-wrap gap-2 pt-0.5">
-                            {reqRow.student.goalTitles?.map((g) => (
-                              <span key={g} className="px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold">
-                                Goal: {g}
-                              </span>
-                            ))}
-                            {reqRow.student.verifiedSkills?.slice(0, 4).map((sk) => (
-                              <span key={sk.name} className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
-                                <BadgeCheck className="w-3 h-3" />
-                                {sk.name} {sk.rating}/10
-                              </span>
-                            ))}
-                            {reqRow.student.publicProfile && reqRow.student.username ? (
-                              <a
-                                href={`/u/${encodeURIComponent(reqRow.student.username)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline px-2 py-0.5"
-                              >
-                                <span>Student Profile</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        {reqRow.status === 'PENDING' ? (
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => openActionModal(reqRow, 'ACCEPT')}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Accept</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openActionModal(reqRow, 'DECLINE')}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-red-500/40 text-red-600 hover:bg-red-500/10 text-xs font-semibold cursor-pointer"
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              <span>Decline</span>
-                            </button>
-                          </div>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
+            <MentorRequestsView
+              requests={requests}
+              stats={stats}
+              requestFilter={requestFilter}
+              onChangeFilter={setRequestFilter}
+              onOpenAction={openActionModal}
+              onOpenChat={(reqRow) => setChatRequest(reqRow)}
+            />
           )}
         </div>
       </main>
@@ -770,6 +585,16 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
           </div>
         </div>
       ) : null}
+
+      <MentorshipChatDrawer
+        open={Boolean(chatRequest)}
+        onClose={() => setChatRequest(null)}
+        request={chatRequest}
+        token={token}
+        currentUserId={user?.id}
+        theme="mentor"
+        onMessagesRead={refreshDashboardQuiet}
+      />
     </>
   );
 }

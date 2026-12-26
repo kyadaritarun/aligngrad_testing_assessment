@@ -79,17 +79,18 @@ export async function markMentorshipNotificationsRead(token, notificationIds = n
 }
 
 export async function uploadMentorFile(token, file, fileType = 'doc') {
+  const effectiveType = file.type || (fileType === 'image' ? 'image/png' : 'application/octet-stream');
   const reqRes = await apiFetch('/upload/request-url', {
     token,
     method: 'POST',
     json: {
       fileType,
       fileName: file.name,
-      contentType: file.type || (fileType === 'image' ? 'image/png' : 'application/pdf')
+      contentType: effectiveType
     }
   });
   const urlData = await readJson(reqRes, 'Could not prepare file upload.');
-  const putRes = await putFileToS3(urlData.uploadUrl, file, file.type, token);
+  const putRes = await putFileToS3(urlData.uploadUrl, file, effectiveType, token);
   if (!putRes.ok) {
     throw new Error('File upload failed. Check file format and size.');
   }
@@ -128,4 +129,42 @@ export async function withdrawMentorshipRequest(token, requestId) {
     method: 'PATCH'
   });
   return readJson(res, 'Could not withdraw mentorship request.');
+}
+
+const IMAGE_LIMIT_BYTES = 2 * 1024 * 1024;
+const DOC_LIMIT_BYTES = 10 * 1024 * 1024;
+
+export async function fetchMentorshipMessages(token, requestId, { after, before, limit } = {}) {
+  const params = new URLSearchParams();
+  if (after) params.set('after', after);
+  if (before) params.set('before', before);
+  if (limit) params.set('limit', String(limit));
+  const qs = params.toString();
+  const res = await apiFetch(
+    `/mentors/requests/${encodeURIComponent(requestId)}/messages${qs ? `?${qs}` : ''}`,
+    { token }
+  );
+  return readJson(res, 'Could not load mentorship chat messages.');
+}
+
+export async function sendMentorshipMessage(token, requestId, payload) {
+  const res = await apiFetch(`/mentors/requests/${encodeURIComponent(requestId)}/messages`, {
+    token,
+    method: 'POST',
+    json: payload
+  });
+  return readJson(res, 'Could not send message.');
+}
+
+export async function uploadMentorshipChatFile(token, file) {
+  if (!file) throw new Error('Select a file to attach.');
+  const isImage = /^image\//i.test(file.type || '');
+  const maxBytes = isImage ? IMAGE_LIMIT_BYTES : DOC_LIMIT_BYTES;
+  if (file.size > maxBytes) {
+    throw new Error(isImage ? 'Images must be 2 MB or smaller.' : 'Files must be 10 MB or smaller.');
+  }
+  const normalized = file.type
+    ? file
+    : new File([file], file.name || 'attachment', { type: 'application/octet-stream' });
+  return uploadMentorFile(token, normalized, isImage ? 'image' : 'doc');
 }

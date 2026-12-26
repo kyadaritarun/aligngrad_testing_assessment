@@ -70,6 +70,7 @@ model User {
   mentorProfile              MentorProfile?
   mentorshipRequestsSent     MentorshipRequest[] @relation("StudentMentorshipRequests")
   mentorshipRequestsReceived MentorshipRequest[] @relation("MentorMentorshipRequests")
+  mentorshipMessagesSent     MentorshipMessage[] @relation("MentorshipMessageSender")
   notifications              Notification[]
 }
 
@@ -997,9 +998,25 @@ model MentorshipRequest {
   respondedAt        DateTime? @db.Timestamptz(3)
   createdAt          DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+  messages           MentorshipMessage[]
 
   @@index([mentorUserId, status, createdAt])
   @@index([studentUserId, status, createdAt])
+}
+
+model MentorshipMessage {
+  id           String            @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  requestId    String
+  request      MentorshipRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  senderUserId String
+  sender       User              @relation("MentorshipMessageSender", fields: [senderUserId], references: [id], onDelete: Cascade)
+  text         String?
+  fileUrl      String?
+  readAt       DateTime?         @db.Timestamptz(3)
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+
+  @@index([requestId, createdAt])
+  @@index([requestId, readAt])
 }
 
 model Notification {
