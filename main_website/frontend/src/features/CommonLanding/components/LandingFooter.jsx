@@ -38,7 +38,7 @@ export default function LandingFooter({ nav }) {
           <FooterColumn title="Portals">
             <a {...nav.candidate} className={LINK}>Candidate portal</a>
             <a {...nav.recruiter} className={LINK}>Recruiter hub</a>
-            <a {...nav.page('/mentor')} className={LINK}>Mentor portal</a>
+            <a {...nav.page('/mentor')} className={LINK}>Become a Mentor</a>
             <a {...nav.page('/affiliate')} className={LINK}>Become an Affiliate</a>
             <a {...nav.section('partner')} className={LINK}>Partner with us</a>
           </FooterColumn>
