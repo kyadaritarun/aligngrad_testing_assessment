@@ -45,7 +45,7 @@ const scrollToTop = () => {
  * `focus` ({ section: 'video' }) opens the intro video dialog when another page sends the
  * candidate here to add it.
  */
-export default function ProfilePage({ data, user, token, focus, generalDone, videoDone, unlocked, techSkills, jobsCount, isPremium, generatingPdf, onDownloadResume, onSaveProfile, onIntroVideoSaved, onPlanUpgraded, onNotify }) {
+export default function ProfilePage({ data, user, token, focus, generalDone, videoDone, unlocked, techSkills, proctorEnabled = false, jobsCount, isPremium, generatingPdf, onDownloadResume, onSaveProfile, onIntroVideoSaved, onPlanUpgraded, onNotify }) {
   const [view, setView] = useState(() => (generalDone ? 'overview' : 'edit'));
   // { id, smooth } — the profile scrolls to this section when it changes.
   const [scrollTarget, setScrollTarget] = useState(() => (focus?.section === 'video' ? { id: 'video' } : null));
@@ -144,6 +144,7 @@ export default function ProfilePage({ data, user, token, focus, generalDone, vid
           unlocked={unlocked}
           isPremium={isPremium}
           techSkills={techSkills}
+          proctorEnabled={proctorEnabled}
           generatingPdf={generatingPdf}
           onAction={onAction}
           onEditItem={open}
@@ -183,6 +184,7 @@ export default function ProfilePage({ data, user, token, focus, generalDone, vid
         <SkillsDialog
           skills={data.skills}
           techSkills={techSkills}
+          proctorEnabled={proctorEnabled}
           lockedUntil={data.skillsLockedUntil || null}
           changeDays={data.skillChangeDays || 0}
           onClose={close}

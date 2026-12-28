@@ -55,7 +55,19 @@ function mockRowMatches(row, where = {}) {
 // shapes their code uses, matched with mockRowMatches. `unique` lists the unique field sets.
 function simpleTable(key, { unique = [] } = {}) {
   const rows = () => (mockDb[key] = mockDb[key] || []);
-  const clash = (data) => unique.some((fields) => rows().some((row) => fields.every((field) => row[field] === data[field])));
+  const clash = (data) =>
+    unique.some((fields) =>
+      rows().some((row) =>
+        fields.every(
+          (field) =>
+            data[field] !== undefined &&
+            data[field] !== null &&
+            row[field] !== undefined &&
+            row[field] !== null &&
+            row[field] === data[field]
+        )
+      )
+    );
   const insert = (data) => {
     const row = { id: generateHexId(), createdAt: new Date(), updatedAt: new Date(), ...data };
     rows().push(row);
@@ -470,22 +482,8 @@ const mockClient = {
     },
     findMany: async ({ where = {} } = {}) => (mockDb.contactReveals || []).filter(r => mockRowMatches(r, where)),
   },
-  testAttempt: {
-    create: async ({ data }) => {
-      const newAttempt = { id: generateHexId(), createdAt: new Date(), ...data };
-      mockDb.testAttempts.push(newAttempt);
-      return newAttempt;
-    },
-    findMany: async ({ where, orderBy } = {}) => {
-      let filtered = mockDb.testAttempts;
-      if (where && where.profileId) filtered = filtered.filter(t => t.profileId === where.profileId);
-      if (orderBy && orderBy.createdAt) {
-        const dir = orderBy.createdAt === 'desc' ? -1 : 1;
-        filtered = [...filtered].sort((a, b) => dir * (new Date(a.createdAt) - new Date(b.createdAt)));
-      }
-      return filtered;
-    }
-  },
+  testAttempt: simpleTable('testAttempts', { unique: [['externalAttemptId']] }),
+  externalAssessmentLaunch: simpleTable('externalAssessmentLaunches', { unique: [['externalAttemptId']] }),
   gig: {
     findMany: async (args = {}) => {
       let result = [...mockDb.gigs];

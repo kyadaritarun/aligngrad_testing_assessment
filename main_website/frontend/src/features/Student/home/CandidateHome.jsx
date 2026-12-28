@@ -71,7 +71,7 @@ const METRICS = [
  * application funnel. Every number comes from the candidate's jobs, applications
  * and profile.
  */
-export default function CandidateHome({ profile, user, token, jobs = [], applications = [], techSkills = [], goToTab, onSelectJob, onTakeTest }) {
+export default function CandidateHome({ profile, user, token, jobs = [], applications = [], techSkills = [], proctorEnabled = false, goToTab, onSelectJob, onTakeTest }) {
   const firstName = String(profile?.name || user?.name || '').trim().split(/\s+/)[0];
   const [featuredMentors, setFeaturedMentors] = useState([]);
 
@@ -419,7 +419,7 @@ export default function CandidateHome({ profile, user, token, jobs = [], applica
                   {skills.map((skill) => {
                     const verified = skill.verifiedRating != null && skill.verifiedRating > 0;
                     const score = verified ? skill.verifiedRating : skill.rating || 1;
-                    const tested = skillHasTest(skill.name, techSkills);
+                    const tested = skillHasTest(skill.name, techSkills, proctorEnabled);
                     const how = verified ? 'Verified by a test' : tested ? 'Not tested yet' : 'Self-rated';
                     return (
                       <li key={skill.name} className="flex items-center gap-3">

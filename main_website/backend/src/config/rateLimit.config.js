@@ -31,6 +31,12 @@ module.exports = {
     windowMs: parseInt(process.env.RATE_LIMIT_COSTLY_WINDOW_MS) || 60 * 60 * 1000, // 1 hour
     maxRequests: parseInt(process.env.RATE_LIMIT_COSTLY_MAX_REQUESTS) || 30
   },
+  // Proctored test launch only creates/reuses an invite link (does not spend a try until started in Proctor).
+  proctorLaunch: {
+    windowMs: parseInt(process.env.RATE_LIMIT_PROCTOR_LAUNCH_WINDOW_MS) || 5 * 60 * 1000, // 5 minutes
+    maxRequests: parseInt(process.env.RATE_LIMIT_PROCTOR_LAUNCH_MAX_REQUESTS) || 40,
+    bucket: 'proctor-launch'
+  },
   // Moderate limits (Public / future general endpoints)
   moderate: {
     windowMs: parseInt(process.env.RATE_LIMIT_MODERATE_WINDOW_MS) || 15 * 60 * 1000, // 15 minutes

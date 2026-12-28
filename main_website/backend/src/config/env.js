@@ -112,6 +112,13 @@ const env = {
   EMAIL_QUEUE_ATTEMPTS: parseInt(process.env.EMAIL_QUEUE_ATTEMPTS, 10) || 3, // tries per email before giving up
   // Shared secret for server-to-server requests from learnaligngrad.
   INTERNAL_LEARN_API_KEY: (process.env.INTERNAL_LEARN_API_KEY || '').trim(),
+  // External Proctor Assessment website integration (assessment.adthentic.ai)
+  PROCTOR_APP_URL: String(process.env.PROCTOR_APP_URL || '').trim().replace(/\/+$/, ''),
+  PROCTOR_API_BASE_URL: String(process.env.PROCTOR_API_BASE_URL || '').trim().replace(/\/+$/, ''),
+  INTERNAL_PROCTOR_API_KEY: (process.env.INTERNAL_PROCTOR_API_KEY || '').trim(),
+  PROCTOR_QUESTION_COUNT: Number.isNaN(parseInt(process.env.PROCTOR_QUESTION_COUNT, 10))
+    ? 10
+    : Math.max(1, parseInt(process.env.PROCTOR_QUESTION_COUNT, 10)),
   // Base URL for learn.aligngrad public/partner endpoints (e.g. http://localhost:5003/api).
   LEARN_API_BASE_URL: String(process.env.LEARN_API_BASE_URL || '').trim().replace(/\/+$/, ''),
   // Public landing URL for learn.aligngrad (Skills & tests "Learn more" link).

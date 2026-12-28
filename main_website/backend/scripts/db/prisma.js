@@ -16,11 +16,9 @@ require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 const { ensureDatabaseUrl } = require('../../src/config/databaseUrl');
 
 ensureDatabaseUrl();
-const binName = process.platform === 'win32' ? 'prisma.cmd' : 'prisma';
-const bin = path.resolve(__dirname, `../../node_modules/.bin/${binName}`);
-const result = spawnSync(bin, process.argv.slice(2), {
+const prismaEntry = require.resolve('prisma/build/index.js');
+const result = spawnSync(process.execPath, [prismaEntry, ...process.argv.slice(2)], {
   stdio: 'inherit',
-  shell: process.platform === 'win32',
   env: process.env
 });
 if (result.error) {

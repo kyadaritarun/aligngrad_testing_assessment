@@ -19,8 +19,7 @@ const { spawnSync } = require('child_process');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 const { buildDatabaseUrl, buildLocalDatabaseUrl } = require('../../src/config/databaseUrl');
 
-const binName = process.platform === 'win32' ? 'prisma.cmd' : 'prisma';
-const bin = path.resolve(__dirname, `../../node_modules/.bin/${binName}`);
+const prismaEntry = require.resolve('prisma/build/index.js');
 const args = process.argv.slice(2);
 
 // The shared server runs out of connection slots easily: migrate over one connection.
@@ -32,9 +31,8 @@ function withConnectionLimit(url) {
 
 function migrate(label, url) {
   console.log(`\n=== prisma migrate deploy → ${label} ===`);
-  const result = spawnSync(bin, ['migrate', 'deploy'], {
+  const result = spawnSync(process.execPath, [prismaEntry, 'migrate', 'deploy'], {
     stdio: 'inherit',
-    shell: process.platform === 'win32',
     env: { ...process.env, DATABASE_URL: url },
   });
   if (result.error) {

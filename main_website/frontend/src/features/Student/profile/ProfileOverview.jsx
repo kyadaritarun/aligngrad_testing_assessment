@@ -150,7 +150,7 @@ const ORDER = ['about', 'skills', 'projects', 'education', 'experience', 'certif
  * Read-only; edits open the About-you page or a dialog. `scrollTarget`
  * ({ id }) scrolls to a section when it changes (e.g. back from the edit page).
  */
-export default function ProfileOverview({ data, user, sectionItems, scrollTarget, completion, generalDone, videoDone, unlocked, isPremium, techSkills, generatingPdf, onAction, onEditItem, onPlayVideo, onDownloadResume, onSaveProfile, onNotify }) {
+export default function ProfileOverview({ data, user, sectionItems, scrollTarget, completion, generalDone, videoDone, unlocked, isPremium, techSkills, proctorEnabled = false, generatingPdf, onAction, onEditItem, onPlayVideo, onDownloadResume, onSaveProfile, onNotify }) {
   const [showAllTodo, setShowAllTodo] = useState(false);
   const [active, setActive] = useState('about');
   const [sharing, setSharing] = useState(false);
@@ -552,12 +552,14 @@ export default function ProfileOverview({ data, user, sectionItems, scrollTarget
         ) : (
           <ul className="m-0 flex list-none flex-wrap gap-2 border-t border-[#EEF0F6] px-5 py-5 sm:px-6">
             {skills.map((skill) => {
-              const verified = skill.verifiedRating !== null && skill.verifiedRating !== undefined;
-              const tested = skillHasTest(skill.name, techSkills);
+              const verified = Number(skill.verifiedRating) > 0;
+              const tested = skillHasTest(skill.name, techSkills, proctorEnabled);
+              const attemptInfo = (techSkills || []).find((item) => item.name?.trim().toLowerCase() === skill.name?.trim().toLowerCase());
+              const attempted = Boolean(attemptInfo?.testedAt || (skill.lastScore !== null && skill.lastScore !== undefined));
               return (
                 <li key={skill.name} className={`rounded-[8px] px-2.5 py-1 text-[14px] font-semibold ${verified ? 'bg-[#E8EEFF] text-[#0B3FA8]' : 'border border-dashed border-[#9AA6C8] bg-white text-[#1B2B55]'}`}>
                   {skill.name} {skill.rating || 1}/10
-                  {verified ? <BadgeCheck aria-label="verified" className="ml-1 inline size-4 align-[-3px]" /> : <span className="font-medium text-[#475373]"> · {tested ? 'not tested' : 'self-rated'}</span>}
+                  {verified ? <BadgeCheck aria-label="verified" className="ml-1 inline size-4 align-[-3px]" /> : <span className="font-medium text-[#475373]"> · {attempted ? 'not verified' : tested ? 'not tested' : 'self-rated'}</span>}
                 </li>
               );
             })}

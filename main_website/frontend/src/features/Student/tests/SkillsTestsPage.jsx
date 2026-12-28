@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BadgeCheck, GraduationCap } from 'lucide-react';
+import { apiFetch, userMessage } from '../../../services/apiClient';
 import { cleanSkill } from '../profile/profileRules';
 import { BODY, CARD, HEADING_FONT, INK, LINK, MUTED, PAGE, PRIMARY, SECONDARY } from '../profile/profileTheme';
-import { ComboInput, Dropdown, Spinner } from '../profile/ui';
+import { ComboInput, Dropdown, ErrorBanner, Spinner } from '../profile/ui';
+import ProctoredResultView from './ProctoredResultView';
 import TestRunner from './TestRunner';
-import { PASS_MARK, SKILL_NAMES, formatShortDate, jobsLine, scoreOf, skillGaps, splitSkills, suggestedSkills, unlockFor } from './testsData';
+import { PASS_MARK, SKILL_NAMES, formatShortDate, jobsLine, savedPercentOf, scoreOf, skillGaps, splitSkills, suggestedSkills, unlockFor } from './testsData';
 
 const RATINGS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 const FILTERS = [
@@ -63,24 +65,135 @@ function TestButton({ name, info, onTest, goToTab, label, className, short = fal
  * skills (no test yet), tests to take next, and the test itself (TestRunner).
  * `focus` ({ skill, need, opens }) is a new object when another page starts a test.
  */
-export default function SkillsTestsPage({ profile, techSkills = [], loading, jobs = [], token, focus, sidebarExpanded, onFinished, onSaveSkills, onOpenJob, goToTab, onNotify }) {
-  const [test, setTest] = useState(focus?.skill ? focus : null);
-  const [handledFocus, setHandledFocus] = useState(focus);
+export default function SkillsTestsPage({
+  profile,
+  techSkills = [],
+  proctorEnabled = null,
+  techSkillsError = '',
+  onRetryTechSkills,
+  loading,
+  jobs = [],
+  token,
+  focus,
+  onClearFocus,
+  sidebarExpanded,
+  onFinished,
+  onSaveSkills,
+  onOpenJob,
+  goToTab,
+  onNotify,
+  onRedirect
+}) {
+  const [test, setTest] = useState(proctorEnabled === false && focus?.skill ? focus : null);
+  const [handledFocus, setHandledFocus] = useState(proctorEnabled === false ? focus : null);
+  const [resultLaunchId, setResultLaunchId] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('launchId') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [launchingSkill, setLaunchingSkill] = useState('');
+  const [launchError, setLaunchError] = useState('');
+  const [launchLock, setLaunchLock] = useState(null);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState('');
   const [saveError, setSaveError] = useState('');
 
-  if (focus !== handledFocus) {
+  const launchingRef = useRef(false);
+  const focusTriggeredRef = useRef(null);
+  const callbacksRef = useRef({ onNotify, onRedirect, onClearFocus });
+
+  useEffect(() => {
+    callbacksRef.current = { onNotify, onRedirect, onClearFocus };
+  });
+
+  if (proctorEnabled === false && focus && (focus !== handledFocus || (focus.skill && !handledFocus))) {
     setHandledFocus(focus);
-    if (focus?.skill) setTest(focus);
+    if (focus.skill) setTest(focus);
   }
 
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('launchId')) {
+        params.delete('launchId');
+        const nextQuery = params.toString();
+        window.history.replaceState({}, '', `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`);
+      }
+    } catch {
+      // Ignore history/URL clean failures
+    }
+  }, []);
+
+  const launchProctoredTest = useCallback(async (skillName) => {
+    if (!skillName || launchingRef.current) return;
+    launchingRef.current = true;
+    setLaunchingSkill(skillName);
+    setLaunchError('');
+    setLaunchLock(null);
+    try {
+      const res = await apiFetch('/student/tests/proctored/launch', {
+        method: 'POST',
+        token,
+        json: { skillName }
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        if (data?.state === 'needsVideo' || data?.state === 'learnMore') {
+          setLaunchLock({ skill: skillName, state: data.state, message: data.error, learnUrl: data.learnUrl });
+        } else if (res.status === 429) {
+          const retryAfterSec = Number(res.headers?.get?.('Retry-After'));
+          const waitHint = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+            ? ` Please wait ${retryAfterSec >= 60 ? `${Math.ceil(retryAfterSec / 60)} min` : `${retryAfterSec}s`} and try again.`
+            : '';
+          setLaunchError(`${data?.error || 'Too many requests.'}${data?.retakeAt ? '' : waitHint}`);
+        } else {
+          setLaunchError(data?.error || 'Could not start proctored skill assessment.');
+        }
+        launchingRef.current = false;
+        setLaunchingSkill('');
+        return;
+      }
+      if (data?.launchUrl) {
+        callbacksRef.current.onNotify?.(`Opening Proctor Assessment for ${data.skillName || skillName}…`, 'success');
+        if (typeof callbacksRef.current.onRedirect === 'function') {
+          callbacksRef.current.onRedirect(data.launchUrl);
+        } else {
+          window.location.assign(data.launchUrl);
+        }
+        return;
+      }
+      setLaunchError('Assessment launch URL was not returned by server.');
+      launchingRef.current = false;
+      setLaunchingSkill('');
+    } catch (err) {
+      setLaunchError(userMessage(err, 'Could not connect to start the assessment.'));
+      launchingRef.current = false;
+      setLaunchingSkill('');
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (proctorEnabled === null || !focus?.skill) return;
+    if (focusTriggeredRef.current === focus) return;
+    focusTriggeredRef.current = focus;
+    callbacksRef.current.onClearFocus?.();
+    if (proctorEnabled === true) {
+      const skillToStart = focus.skill;
+      const timer = window.setTimeout(() => {
+        void launchProctoredTest(skillToStart);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [proctorEnabled, focus, launchProctoredTest]);
+
   const skills = profile?.skills || [];
-  const { testable, selfRated } = splitSkills(skills, techSkills);
+  const { testable, selfRated } = splitSkills(skills, techSkills, Boolean(proctorEnabled));
   const gaps = skillGaps(jobs, skills);
   const suggestions = suggestedSkills(jobs, skills);
-  const tested = testable.filter((skill) => skill.testedAt || skill.verifiedRating > 0);
+  const tested = testable.filter((skill) => skill.testedAt || skill.verifiedRating > 0 || savedPercentOf(skill) !== null);
   const counts = { all: testable.length, verified: testable.filter((skill) => skill.verifiedRating > 0).length };
   counts.not = counts.all - counts.verified;
   const rows = testable
@@ -88,6 +201,10 @@ export default function SkillsTestsPage({ profile, techSkills = [], loading, job
     .sort((a, b) => scoreOf(b) - scoreOf(a) || a.name.localeCompare(b.name));
 
   const open = (skill, extra = {}) => {
+    if (proctorEnabled) {
+      if (!launchingSkill) void launchProctoredTest(skill);
+      return;
+    }
     const unlock = unlockFor(skill, jobs);
     setTest({ skill, need: extra.need ?? unlock?.need ?? 0, opens: extra.opens ?? unlock?.opens ?? '' });
   };
@@ -114,8 +231,47 @@ export default function SkillsTestsPage({ profile, techSkills = [], loading, job
           <h1 className="m-0 text-[28px] leading-tight">
             <span className={`${HEADING_FONT} font-bold ${INK}`}>Skills &amp; tests</span>
           </h1>
-          <p className={`m-0 text-[15.5px] ${MUTED}`}>These scores are what recruiters see. Each test is 10 questions; your score is how many you get right.</p>
+          <p className={`m-0 text-[15.5px] ${MUTED}`}>
+            {proctorEnabled
+              ? 'These proctored scores & percentages are what recruiters see. Verified skills score 70% (7/10) or higher.'
+              : 'These scores are what recruiters see. Each test is 10 questions; your score is how many you get right.'}
+          </p>
         </header>
+
+        {launchingSkill ? (
+          <div role="status" className="flex items-center gap-3 rounded-[14px] border border-[#BFD5FF] bg-[#EEF4FF] px-4 py-3 text-[14.5px] font-semibold text-[#0B3FA8]">
+            <Spinner className="size-5 text-[#0167F6]" />
+            <span>Connecting to Proctor Assessment for <strong>{launchingSkill}</strong>…</span>
+          </div>
+        ) : null}
+
+        {launchError ? (
+          <ErrorBanner message={launchError} onRetry={() => setLaunchError('')} />
+        ) : null}
+
+        {launchLock ? (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#FED7AA] bg-[#FFF8F1] px-4 py-3">
+            <span className="text-[14.5px] font-semibold text-[#8A3F06]">{launchLock.message}</span>
+            {launchLock.state === 'needsVideo' ? (
+              <button
+                type="button"
+                onClick={() => goToTab?.('courses', { skill: launchLock.skill, unlock: true })}
+                className={`${PRIMARY} h-9 px-4 text-[13.5px]!`}
+              >
+                Go to Courses
+              </button>
+            ) : launchLock.learnUrl ? (
+              <a
+                href={launchLock.learnUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${PRIMARY} h-9 px-4 text-[13.5px]!`}
+              >
+                Learn more on learn.aligngrad.com
+              </a>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-start gap-6">
           <div className="flex min-w-0 flex-[999_1_600px] flex-col gap-6">
@@ -171,17 +327,25 @@ export default function SkillsTestsPage({ profile, techSkills = [], loading, job
                   </div>
                 )}
               </div>
-              {loading && techSkills.length === 0 ? (
+              {loading && (techSkills.length === 0 || proctorEnabled === null) ? (
                 <div className={`flex items-center gap-2.5 border-t border-[#EEF0F6] px-5 py-6 ${BODY}`} role="status">
                   <Spinner className="size-5 text-[#0167F6]" /> Loading your skills…
                 </div>
+              ) : techSkillsError && testable.length === 0 ? (
+                <div className="border-t border-[#EEF0F6] p-5">
+                  <ErrorBanner message={techSkillsError} onRetry={onRetryTechSkills} />
+                </div>
               ) : testable.length === 0 ? (
-                <p className={`m-0 border-t border-[#EEF0F6] px-5 py-5 ${BODY}`}>None of your skills has a test yet. Pick one under “Test a new skill”.</p>
+                <p className={`m-0 border-t border-[#EEF0F6] px-5 py-5 ${BODY}`}>
+                  {skills.length === 0
+                    ? 'No skills added in your profile yet. Add skills on Your Profile or pick one under “Test a new skill”.'
+                    : 'None of your skills has a test yet. Pick one under “Test a new skill”.'}
+                </p>
               ) : rows.length === 0 ? (
                 <p className={`m-0 border-t border-[#EEF0F6] px-5 py-5 ${BODY}`}>No skills here.</p>
               ) : (
                 <>
-                  <div aria-hidden="true" className={`hidden grid-cols-[1.1fr_2fr_0.8fr_1.6fr_0.7fr] gap-3 border-t border-[#EEF0F6] px-5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] md:grid ${MUTED}`}>
+                  <div aria-hidden="true" className={`hidden grid-cols-[1.1fr_2.1fr_0.8fr_1.5fr_1fr] gap-3 border-t border-[#EEF0F6] px-5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] md:grid ${MUTED}`}>
                     <span>Skill</span>
                     <span>Score</span>
                     <span>Tested</span>
@@ -191,9 +355,10 @@ export default function SkillsTestsPage({ profile, techSkills = [], loading, job
                   <ul className="m-0 list-none p-0">
                     {rows.map((skill) => {
                       const score = scoreOf(skill);
+                      const savedPct = savedPercentOf(skill);
                       const wasTested = tested.includes(skill);
                       return (
-                        <li key={skill.name} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 border-t border-[#EEF0F6] px-5 py-3.5 md:grid-cols-[1.1fr_2fr_0.8fr_1.6fr_0.7fr]">
+                        <li key={skill.name} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 border-t border-[#EEF0F6] px-5 py-3.5 md:grid-cols-[1.1fr_2.1fr_0.8fr_1.5fr_1fr]">
                           <span className={`flex min-w-0 items-center gap-1.5 text-[15px] font-semibold ${INK}`}>
                             <span className="truncate">{skill.name}</span>
                             {skill.verifiedRating > 0 && <BadgeCheck aria-label="Verified" className="size-4 shrink-0 text-[#0167F6]" />}
@@ -201,8 +366,13 @@ export default function SkillsTestsPage({ profile, techSkills = [], loading, job
                           <span className="order-last col-span-2 flex items-center gap-2.5 md:order-none md:col-span-1">
                             {wasTested ? (
                               <>
-                                <Bar score={score} tone={skill.verifiedRating > 0 ? undefined : 'bg-[#E0782F]'} label={`${skill.name} ${score} out of 10`} className="flex-1" />
-                                <strong className={`w-11 tabular-nums ${INK}`}>{score}/10</strong>
+                                <Bar score={score} tone={skill.verifiedRating > 0 ? undefined : 'bg-[#E0782F]'} label={`${skill.name} ${score} out of 10${savedPct !== null ? `, ${savedPct} percent` : ''}`} className="flex-1" />
+                                <strong className={`shrink-0 tabular-nums ${INK}`}>{score}/10</strong>
+                                {savedPct !== null && (
+                                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold tabular-nums ${skill.verifiedRating > 0 ? 'bg-[#E3F5EE] text-[#0B5E41]' : 'bg-[#FFF3E0] text-[#8A3F06]'}`}>
+                                    {savedPct}%
+                                  </span>
+                                )}
                               </>
                             ) : (
                               <span className={MUTED}>Not tested yet</span>
@@ -210,9 +380,20 @@ export default function SkillsTestsPage({ profile, techSkills = [], loading, job
                           </span>
                           <span className={`hidden md:block ${MUTED}`}>{skill.testedAt ? formatShortDate(skill.testedAt) : '—'}</span>
                           <span className={`order-last col-span-2 text-[14px] md:order-none md:col-span-1 md:text-[15px] ${BODY}`}>{jobsLine(skill.name, wasTested ? score : 0, jobs)}</span>
-                          <TestButton short name={skill.name} info={skill} onTest={() => open(skill.name)} goToTab={goToTab} label={skill.retakeAt ? `${skill.name} test opens again on ${formatShortDate(skill.retakeAt)}` : `${wasTested ? 'Retake' : 'Take'} ${skill.name} test`} className={`${LINK} justify-self-end text-[15px]`}>
-                            {skill.retakeAt ? `Retake on ${formatShortDate(skill.retakeAt)}` : wasTested ? 'Retake' : 'Take test'}
-                          </TestButton>
+                          <span className="flex items-center justify-end gap-3 justify-self-end">
+                            {skill.lastLaunchId ? (
+                              <button
+                                type="button"
+                                onClick={() => setResultLaunchId(skill.lastLaunchId)}
+                                className="text-[13.5px] font-semibold text-[#1B2B55] underline decoration-[#C9D1E3] underline-offset-4 hover:text-[#0167F6]"
+                              >
+                                Result
+                              </button>
+                            ) : null}
+                            <TestButton short name={skill.name} info={skill} onTest={() => open(skill.name)} goToTab={goToTab} label={skill.retakeAt ? `${skill.name} test opens again on ${formatShortDate(skill.retakeAt)}` : `${wasTested ? 'Retake' : 'Take'} ${skill.name} test`} className={`${LINK} text-[15px]`}>
+                              {skill.retakeAt ? `Retake on ${formatShortDate(skill.retakeAt)}` : wasTested ? 'Retake' : 'Take test'}
+                            </TestButton>
+                          </span>
                         </li>
                       );
                     })}
@@ -328,7 +509,31 @@ export default function SkillsTestsPage({ profile, techSkills = [], loading, job
         </div>
       </div>
 
-      {test && (
+      {resultLaunchId && (
+        <ProctoredResultView
+          launchId={resultLaunchId}
+          token={token}
+          jobs={jobs}
+          onClose={() => setResultLaunchId('')}
+          onRetake={(skillName) => {
+            setResultLaunchId('');
+            open(skillName);
+          }}
+          onSynced={() => {
+            void onFinished?.();
+          }}
+          onOpenJob={(job) => {
+            setResultLaunchId('');
+            onOpenJob?.(job);
+          }}
+          goToTab={(tab, options) => {
+            setResultLaunchId('');
+            goToTab?.(tab, options);
+          }}
+        />
+      )}
+
+      {proctorEnabled === false && test && (
         <TestRunner
           key={test.skill}
           test={test}

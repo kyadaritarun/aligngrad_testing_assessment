@@ -26,6 +26,14 @@ const key = (name) => String(name || '').trim().toLowerCase();
 /** The score recruiters see: the verified score, else the latest rating. */
 export const scoreOf = (skill) => (skill ? (skill.verifiedRating > 0 ? skill.verifiedRating : skill.rating || 0) : 0);
 
+/** Saved integer percentage (0-100) from the assessment when available, else null. */
+export function savedPercentOf(skill) {
+  if (!skill) return null;
+  const pct = skill.lastScore ?? skill.scorePercent;
+  if (pct === null || pct === undefined || Number.isNaN(Number(pct))) return null;
+  return Math.max(0, Math.min(100, Math.round(Number(pct))));
+}
+
 const jobLabel = (job) => [job.title, companyOf(job)].filter(Boolean).join(' · ');
 const hasTestFor = (job, skillName) => {
   const status = (job.requirementStatuses || []).find((item) => key(item.skillName) === key(skillName));
@@ -89,19 +97,32 @@ export function suggestedSkills(jobs, skills, limit = 4) {
 }
 
 /**
- * Splits skills for the page: tested / testable (a test exists) and self-rated
- * (no test: technical skills the bank doesn't cover yet, and every other skill).
+ * Splits skills for the page: tested / testable (a test exists or Proctor mode covers it)
+ * and self-rated (no test yet).
  */
-export function splitSkills(profileSkills, techSkills) {
+export function splitSkills(profileSkills, techSkills, proctorEnabled = false) {
   const tech = new Map((techSkills || []).map((skill) => [key(skill.name), skill]));
   const testable = [];
   const selfRated = [];
+  const seen = new Set();
   (profileSkills || [])
-    .filter((skill) => skill?.name)
+    .filter((skill) => skill?.name && key(skill.name))
     .forEach((skill) => {
-      const info = tech.get(key(skill.name));
-      if (info?.hasQuiz) testable.push({ ...skill, ...info });
-      else selfRated.push({ ...skill, technical: Boolean(info) });
+      const normalized = key(skill.name);
+      if (seen.has(normalized)) return;
+      seen.add(normalized);
+      const info = tech.get(normalized);
+      const canTestWithProctor = Boolean(proctorEnabled) && info?.canTestNow !== false;
+      const alreadyTested = Boolean(
+        info?.testedAt ||
+        Number(skill.verifiedRating) > 0 ||
+        savedPercentOf(skill) !== null
+      );
+      if (info?.hasQuiz || canTestWithProctor || alreadyTested) {
+        testable.push({ ...skill, ...(info || {}) });
+      } else {
+        selfRated.push({ ...skill, technical: Boolean(info) });
+      }
     });
   return { testable, selfRated };
 }

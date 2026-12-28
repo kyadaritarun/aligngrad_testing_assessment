@@ -24,6 +24,7 @@ const { scoreAnswers, passMark, countUnanswered } = require('../../services/ques
 const { premiumState, activePlanLabelForUser } = require('../payments/plans');
 const { checkJobApplyAllowance } = require('./studentAllowance');
 const { listPartnerInstitutions } = require('./institutions.service');
+const proctorSync = require('./proctorSync.service');
 
 // A candidate must fill every General-tab field before applying to jobs or taking skill
 // tests, and upload an intro video before applying (`needsVideo`). The rest of the portal
@@ -105,11 +106,12 @@ exports.getProfile = async (req, res) => {
 // For untestable technical skills (no quiz in bank) and soft skills, candidates are allowed
 // to self-rate from 1 to 10.
 function reconcileSkills(incoming, existing, skillsWithMCQs = new Set()) {
-  const byName = new Map((existing || []).map((s) => [String(s.name).toLowerCase(), s]));
+  const byName = new Map((existing || []).map((s) => [String(s.name).trim().toLowerCase(), s]));
   return (incoming || [])
-    .filter((s) => s && s.name)
+    .filter((s) => s && s.name && String(s.name).trim())
     .map((s) => {
-      const canonicalName = String(s.name).toLowerCase();
+      const cleanName = String(s.name).trim();
+      const canonicalName = cleanName.toLowerCase();
       const prior = byName.get(canonicalName);
       const hasMcq = skillsWithMCQs.has(canonicalName);
 
@@ -127,9 +129,11 @@ function reconcileSkills(incoming, existing, skillsWithMCQs = new Set()) {
         }
       }
 
-      const skill = { name: prior ? prior.name : s.name, rating };
+      const skill = { name: prior ? prior.name : cleanName, rating };
       const vr = prior ? prior.verifiedRating : undefined;
       if (vr !== undefined && vr !== null) skill.verifiedRating = vr;
+      const ls = prior ? prior.lastScore : undefined;
+      if (ls !== undefined && ls !== null) skill.lastScore = ls;
       return skill;
     });
 }
@@ -572,6 +576,23 @@ exports.submitTest = async (req, res) => {
 // The retake wait and the tries per skill (2 tries, a 3rd after a full video): testTries.js.
 const { MAX_TRIES, getLearnUrl, retakeAfter, skillKey, getTestTries } = require('./testTries');
 
+// Safely load TestAttempt rows even if a newly added Proctor migration column hasn't been deployed yet.
+async function loadProfileTestAttempts(profileId) {
+  try {
+    return await prisma.testAttempt.findMany({ where: { profileId }, orderBy: { createdAt: 'desc' } });
+  } catch (err) {
+    if (err?.code === 'P2022') {
+      console.warn('[skills] TestAttempt columns pending migration; falling back to base columns:', err.message);
+      return await prisma.testAttempt.findMany({
+        where: { profileId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, profileId: true, skillName: true, score: true, passed: true, createdAt: true }
+      });
+    }
+    throw err;
+  }
+}
+
 exports.getTechnicalSkills = async (req, res) => {
   try {
     const profile = await prisma.profile.findUnique({
@@ -582,37 +603,55 @@ exports.getTechnicalSkills = async (req, res) => {
       return res.status(404).json({ error: 'Profile not found' });
     }
 
-    const skills = profile.skills || [];
+    const proctorEnabled = proctorSync.isProctorConfigured();
+    const skills = Array.isArray(profile.skills) ? profile.skills : [];
     if (skills.length === 0) {
-      return res.json({ technicalSkills: [] });
+      return res.json({ technicalSkills: [], proctorEnabled });
     }
 
     const skillsWithMCQs = await getQuizSkills();
 
     // When each skill was last tested (newest attempt first).
-    const attempts = await prisma.testAttempt.findMany({ where: { profileId: profile.id }, orderBy: { createdAt: 'desc' } });
+    const attempts = await loadProfileTestAttempts(profile.id);
     const testedAt = new Map();
+    const latestAttempt = new Map();
     attempts.forEach(a => {
-      const key = String(a.skillName || '').toLowerCase();
-      if (!testedAt.has(key)) testedAt.set(key, a.createdAt);
+      const k = skillKey(a.skillName);
+      if (!k) return;
+      if (!testedAt.has(k)) testedAt.set(k, a.createdAt);
+      if (!latestAttempt.has(k)) latestAttempt.set(k, a);
     });
     // The wait and the tries per skill: 2, a 3rd after a full video, then learn.aligngrad.com.
     const tries = await getTestTries(req.user.id, skills.map(s => s?.name).filter(Boolean));
 
-    // Filter skills locally using TECHNICAL_SKILLS Set
+    // When Proctor Assessment is configured, every skill added on the profile is testable (AI generates missing Q&As).
+    // In non-proctor mode, include skills in TECHNICAL_SKILLS, skills with active MCQs, or skills with prior attempts.
     const technicalSkills = skills
-      .filter(s => s && s.name && TECHNICAL_SKILLS.has(s.name.toLowerCase()))
+      .filter(s => {
+        const k = skillKey(s?.name);
+        if (!k) return false;
+        return proctorEnabled || TECHNICAL_SKILLS.has(k) || skillsWithMCQs.has(k) || latestAttempt.has(k);
+      })
       .map(s => {
-        const hasQuiz = skillsWithMCQs.has(s.name.toLowerCase());
-        const tried = tries.get(skillKey(s.name)) || { state: 'open', triesUsed: 0, retakeAt: null };
+        const k = skillKey(s.name);
+        const latest = latestAttempt.get(k) || null;
+        const hasQuiz = skillsWithMCQs.has(k) || latest?.source === 'proctor';
+        const tried = tries.get(k) || { state: 'open', triesUsed: 0, retakeAt: null };
+        const savedPct = latest?.score ?? (s.lastScore !== undefined && s.lastScore !== null ? s.lastScore : null);
         return {
-          name: s.name,
+          name: String(s.name).trim(),
           rating: s.rating,
           verifiedRating: s.verifiedRating || null,
+          lastScore: savedPct,
+          lastRating: latest?.rating ?? (savedPct !== null ? Math.max(1, Math.min(10, Math.round(savedPct / 10))) : null),
+          lastAttemptId: latest?.externalAttemptId || latest?.id || null,
+          lastLaunchId: latest?.launchId || null,
+          source: latest?.source || null,
+          trustScore: latest?.trustScore ?? null,
           hasQuiz: hasQuiz,
-          canTestNow: hasQuiz,
-          autoVerifiedForNow: !hasQuiz,
-          testedAt: testedAt.get(s.name.toLowerCase()) || null,
+          canTestNow: hasQuiz || proctorEnabled,
+          autoVerifiedForNow: !(hasQuiz || proctorEnabled),
+          testedAt: testedAt.get(k) || null,
           retakeAt: tried.retakeAt, // can't be tested again before this
           retakeDays: env.SKILL_TEST_RETAKE_DAYS, // wait after starting a test (0 = none)
           tries: { state: tried.state, used: tried.triesUsed, max: MAX_TRIES }, // open | wait | needsVideo | learnMore
@@ -620,7 +659,7 @@ exports.getTechnicalSkills = async (req, res) => {
         };
       });
 
-    res.json({ technicalSkills });
+    res.json({ technicalSkills, proctorEnabled });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error retrieving technical skills' });
@@ -1090,5 +1129,65 @@ exports.getPartnerInstitutions = async (req, res) => {
   } catch (err) {
     console.error('Error fetching partner institutions:', err);
     res.json({ institutions: [] });
+  }
+};
+
+exports.launchProctoredTest = async (req, res) => {
+  try {
+    const profile = await prisma.profile.findUnique({ where: { userId: req.user.id } });
+    if (!profile) {
+      return res.status(404).json({ error: 'Profile not found' });
+    }
+    const incompleteError = profileCompletionError(profile, 'taking skill tests');
+    if (incompleteError) {
+      return res.status(403).json({ error: incompleteError });
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { id: true, email: true, regNo: true }
+    });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const launched = await proctorSync.launchProctoredSkillTest({
+      user,
+      profile,
+      skillName: req.body?.skillName,
+      returnOrigin: req.headers.origin || req.headers.referer || ''
+    });
+    return res.json(launched);
+  } catch (err) {
+    console.error('Error launching proctored skill assessment:', err);
+    if (err?.code === 'P2021' || err?.code === 'P2022') {
+      return res.status(503).json({
+        error: 'Database migration for proctored assessments is pending. Run npm run db:migrate in main_website/backend.',
+        public: true
+      });
+    }
+    if (err.statusCode && err.payload) {
+      return res.status(err.statusCode).json(err.payload);
+    }
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ error: err.message, ...(err.statusCode >= 500 ? { public: true } : {}) });
+    }
+    return res.status(500).json({ error: 'Server error launching proctored assessment' });
+  }
+};
+
+exports.getProctoredLaunchResult = async (req, res) => {
+  try {
+    const result = await proctorSync.getLaunchResultForStudent(req.user.id, req.params.launchId);
+    if (!result) {
+      return res.status(404).json({ error: 'Assessment launch not found' });
+    }
+    const profile = await prisma.profile.findUnique({ where: { userId: req.user.id } });
+    return res.json({
+      ...result,
+      skills: profile?.skills || []
+    });
+  } catch (err) {
+    console.error('Error loading proctored launch result:', err);
+    return res.status(500).json({ error: 'Server error retrieving assessment result' });
   }
 };

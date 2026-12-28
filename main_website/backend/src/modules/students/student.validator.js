@@ -192,6 +192,12 @@ const saveIntroVideoSchema = {
   })
 };
 
+const launchProctoredTestSchema = {
+  body: z.object({
+    skillName: z.string().trim().min(1, 'Skill name is required').max(60, 'Skill name is too long')
+  })
+};
+
 // "Set career goal": 1 to 3 different CareerRole ids (students/careerGoals.js MAX_GOALS).
 const saveCareerGoalsSchema = {
   body: z.object({
@@ -207,5 +213,6 @@ module.exports = {
   submitTestSchema,
   generateTestSchema,
   submitSkillTestSchema,
+  launchProctoredTestSchema,
   saveIntroVideoSchema
 };

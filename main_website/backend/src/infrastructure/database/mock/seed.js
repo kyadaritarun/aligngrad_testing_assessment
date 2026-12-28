@@ -8,6 +8,7 @@ const mockDb = {
   jobs: [],
   applications: [],
   testAttempts: [],
+  externalAssessmentLaunches: [],
   contactReveals: [],
   // The packages migration 20261202190000_packages_coupons_limits seeds (prices in paise).
   packages: [

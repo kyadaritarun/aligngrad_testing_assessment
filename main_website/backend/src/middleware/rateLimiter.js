@@ -213,6 +213,7 @@ const authLimit = rateLimiter(rateLimitConfig.auth);
 const relaxedLimit = rateLimiter(rateLimitConfig.relaxed);
 const emailLimit = rateLimiter(rateLimitConfig.email);
 const costlyLimit = rateLimiter(rateLimitConfig.costly);
+const proctorLaunchLimit = rateLimiter(rateLimitConfig.proctorLaunch);
 
 module.exports = {
   rateLimiter,
@@ -220,6 +221,7 @@ module.exports = {
   relaxedLimit,
   emailLimit,
   costlyLimit,
+  proctorLaunchLimit,
   checkLoginLock,
   checkCodeLock,
   lockSignupCode,

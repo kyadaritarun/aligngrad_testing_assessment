@@ -233,15 +233,52 @@ model Application {
 }
 
 model TestAttempt {
-  id        String   @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
-  profileId String
-  profile   Profile  @relation(fields: [profileId], references: [id])
-  skillName String
-  score     Int
-  passed    Boolean
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  id                String   @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  profileId         String
+  profile           Profile  @relation(fields: [profileId], references: [id])
+  skillName         String
+  score             Int
+  passed            Boolean
+  rating            Int?
+  correctAnswers    Int?
+  totalQuestions    Int?
+  trustScore        Int?
+  externalAttemptId String?  @unique
+  launchId          String?
+  source            String   @default("internal")
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
 
   @@index([profileId])
+  @@index([launchId])
+}
+
+model ExternalAssessmentLaunch {
+  id                String    @id @default(dbgenerated("lpad(to_hex(floor(extract(epoch from clock_timestamp()))::bigint), 8, '0') || substr(md5(random()::text || clock_timestamp()::text), 1, 16)"))
+  userId            String
+  profileId         String
+  skillName         String
+  inviteCode        String?
+  launchUrl         String?
+  externalAttemptId String?   @unique
+  status            String    @default("LAUNCHED")
+  scorePercent      Int?
+  rating            Int?
+  correctAnswers    Int?
+  totalQuestions    Int?
+  passed            Boolean?
+  trustScore        Int?
+  riskLevel         String?
+  verdict           String?
+  verdictLabel      String?
+  topics            Json?
+  retakeAt          DateTime? @db.Timestamptz(3)
+  startedAt         DateTime? @db.Timestamptz(3)
+  completedAt       DateTime? @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@index([profileId, skillName])
 }
 
 // A recruiter pressed the eye to see a candidate's phone and email (main backend
@@ -1036,7 +1073,7 @@ model Notification {
 // ---------------------------------------------------------------------------
 // JSON column shapes (formerly MongoDB composite types). Not enforced by the DB.
 //
-// Skill                  { name: string, rating: int, verifiedRating?: int }
+// Skill                  { name: string, rating: int, verifiedRating?: int, lastScore?: int }
 // SocialLinks            { linkedin?, github?, hackerEarth?, hackerRank?, codechef?, leetcode?,
 //                          codeforces?, kaggle?, portfolio?: string,
 //                          showLinkedin?, showGithub?, ... showPortfolio?: boolean }

@@ -120,7 +120,9 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
   const [techSkills, setTechSkills] = useState([]);
+  const [proctorEnabled, setProctorEnabled] = useState(null);
   const [loadingTechSkills, setLoadingTechSkills] = useState(false);
+  const [techSkillsError, setTechSkillsError] = useState('');
 
   // A test to open on the Skills & tests page ({ skill, need, opens }), a new object per request.
   const [testFocus, setTestFocus] = useState(null);
@@ -282,12 +284,19 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
     setLoadingTechSkills(true);
     try {
       const res = await apiFetch('/student/tests/skills', { token });
-      if (res.ok) {
-        const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
         setTechSkills(data.technicalSkills || []);
+        setProctorEnabled(Boolean(data.proctorEnabled));
+        setTechSkillsError('');
+      } else {
+        setProctorEnabled(false);
+        setTechSkillsError(data?.error || 'Could not load your skill test status. Please try again.');
       }
     } catch (err) {
       console.error(err);
+      setProctorEnabled((prev) => (prev === null ? false : prev));
+      setTechSkillsError(userMessage(err, 'Could not load your skill test status. Please try again.'));
     } finally {
       setLoadingTechSkills(false);
     }
@@ -365,6 +374,9 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
       }
       applyProfile({ ...body, plan: profile?.plan, planExpiresAt: profile?.planExpiresAt ?? null, activePlanLabel: profile?.activePlanLabel ?? null });
       refreshJobs().catch((err) => console.error('[profile] Could not refresh job matches:', err));
+      if (changes?.skills !== undefined) {
+        fetchTechnicalSkills().catch((err) => console.error('[skills] Could not refresh skill test status:', err));
+      }
       return { ok: true };
     } catch (err) {
       return { ok: false, error: userMessage(err, 'Your changes couldn’t be saved. Please try again.') };
@@ -387,7 +399,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
         setAlertConfig({ message: d.error || `Could not add **${skillName}** to your profile. Please try again.`, type: 'error' });
         return { success: false };
       }
-      await fetchProfileAndJobs({ silent: true });
+      await Promise.all([fetchProfileAndJobs({ silent: true }), fetchTechnicalSkills()]);
       setAlertConfig({
         message: `**${skillName}** was added to your profile without a skill test (self-rated Level ${safeRating}/10).`,
         type: 'success'
@@ -744,6 +756,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
                     jobs={jobs}
                     applications={applications}
                     techSkills={techSkills}
+                    proctorEnabled={Boolean(proctorEnabled)}
                     goToTab={goToTab}
                     onSelectJob={openJob}
                     onTakeTest={openTest}
@@ -779,6 +792,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
                 videoDone={hasIntroVideo}
                 unlocked={isComplete}
                 techSkills={techSkills}
+                proctorEnabled={Boolean(proctorEnabled)}
                 jobsCount={jobs.length}
                 isPremium={isPremium}
                 generatingPdf={generatingPdf}
@@ -820,10 +834,14 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
               <SkillsTestsPage
                 profile={profileData}
                 techSkills={techSkills}
+                proctorEnabled={proctorEnabled}
+                techSkillsError={techSkillsError}
+                onRetryTechSkills={fetchTechnicalSkills}
                 loading={loadingTechSkills}
                 jobs={jobs}
                 token={token}
                 focus={testFocus}
+                onClearFocus={() => setTestFocus(null)}
                 sidebarExpanded={isExpanded}
                 onFinished={() => Promise.all([fetchProfileAndJobs({ silent: true }), fetchTechnicalSkills()])}
                 onSaveSkills={(skills) => saveProfileChanges({ skills })}

@@ -11,8 +11,10 @@ function safeEqual(a, b) {
 /**
  * Authenticates server-to-server internal API calls from learnaligngrad.
  */
-function requireInternalKey(expectedKey = env.INTERNAL_LEARN_API_KEY) {
+function requireInternalKey(expectedKeyOrGetter = () => env.INTERNAL_LEARN_API_KEY) {
   return (req, res, next) => {
+    const expectedKey =
+      typeof expectedKeyOrGetter === 'function' ? expectedKeyOrGetter() : expectedKeyOrGetter;
     if (!expectedKey) {
       return res.status(503).json({
         success: false,

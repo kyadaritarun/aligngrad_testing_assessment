@@ -17,7 +17,7 @@ const MAX_SKILLS = 60;
  * Skills can change once every `changeDays` (server: SKILL_CHANGE_DAYS); `lockedUntil` is when
  * they open again (null = they can change now). The server refuses an early change anyway.
  */
-export default function SkillsDialog({ skills, techSkills, lockedUntil = null, changeDays = 0, onSave, onClose }) {
+export default function SkillsDialog({ skills, techSkills, proctorEnabled = false, lockedUntil = null, changeDays = 0, onSave, onClose }) {
   const [list, setList] = useState(() => (skills || []).map((skill) => ({ ...skill })));
   const [query, setQuery] = useState('');
   const [note, setNote] = useState('');
@@ -114,8 +114,8 @@ export default function SkillsDialog({ skills, techSkills, lockedUntil = null, c
       ) : (
         <ul className="m-0 flex list-none flex-col divide-y divide-[#EEF0F6] rounded-[12px] border border-[#E1E5F2] p-0">
           {list.map((skill) => {
-            const tested = skillHasTest(skill.name, techSkills);
-            const verified = skill.verifiedRating !== null && skill.verifiedRating !== undefined;
+            const tested = skillHasTest(skill.name, techSkills, proctorEnabled);
+            const verified = Number(skill.verifiedRating) > 0;
             const soft = ALL_SKILLS.find((item) => item.skill.toLowerCase() === skill.name.toLowerCase())?.type === 'non-technical';
             return (
               <li key={skill.name} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">

@@ -1,0 +1,13 @@
+node_modules
+dist
+release
+.env
+.env.*
+!.env.example
+*.local
+__pycache__
+backend/proctor.sqlite
+backend/.snapshot.key
+backend/.signing.key
+backend/recordings/
+frontend/electron/desktop-config.json

@@ -402,8 +402,11 @@ export const lines = (text) => String(text || '').split('\n').map((line) => line
 
 export const errorCount = (errors) => Object.values(errors).filter(Boolean).length;
 
-/** True when the skill has a bank test, so its score comes only from that test. */
-export function skillHasTest(name, techSkills) {
-  const key = String(name || '').toLowerCase();
-  return hasSkillMcq(name) || (techSkills || []).some((item) => item.name?.toLowerCase() === key && item.hasQuiz);
+/** True when the skill has a bank test or Proctor Assessment is enabled, so its score comes only from a test. */
+export function skillHasTest(name, techSkills, proctorEnabled = false) {
+  const key = String(name || '').trim().toLowerCase();
+  if (!key) return false;
+  const info = (techSkills || []).find((item) => item.name?.trim().toLowerCase() === key);
+  if (proctorEnabled && info?.canTestNow !== false) return true;
+  return hasSkillMcq(name) || Boolean(info?.hasQuiz || info?.canTestNow);
 }
