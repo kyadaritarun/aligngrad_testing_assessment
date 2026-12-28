@@ -33,7 +33,8 @@ const TAB_PATHS = {
     dashboard: '/',
     requests: '/requests',
     mentees: '/mentees',
-    profile: '/profile'
+    profile: '/profile',
+    billing: '/billing'
   }
 };
 
@@ -78,5 +79,5 @@ export function routeFromPath(role, path) {
 /** True for the address of a signed-in page other than the dashboard (any role). */
 export function isSignedInPagePath(path) {
   if (!path || path === '/') return false;
-  return Boolean(routeFromPath('STUDENT', path) || routeFromPath('RECRUITER', path));
+  return Boolean(routeFromPath('STUDENT', path) || routeFromPath('RECRUITER', path) || routeFromPath('MENTOR', path));
 }

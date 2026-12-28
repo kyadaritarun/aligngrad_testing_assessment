@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  CreditCard,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -28,6 +29,7 @@ import MentorshipChatDrawer from '../components/MentorshipChatDrawer';
 import MentorMenteesWorkspace from '../components/MentorMenteesWorkspace';
 import MentorDashboardView from '../components/MentorDashboardView';
 import MentorRequestsView from '../components/MentorRequestsView';
+import MentorBillingView from '../components/MentorBillingView';
 import {
   applySingleFieldError,
   focusFirstFieldError,
@@ -83,8 +85,24 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
   }, [token]);
 
   useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetchMentorDashboard(token);
+        if (cancelled) return;
+        setData(res);
+        setProfileForm(res.profile);
+        setError('');
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Could not load mentor dashboard.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   // Listen for realtime notifications & chat events from Socket.IO
   useEffect(() => {
@@ -225,7 +243,8 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
     { id: 'dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { id: 'requests', icon: Inbox, label: `Requests${stats.pendingCount ? ` (${stats.pendingCount})` : ''}` },
     { id: 'mentees', icon: Users, label: `My Mentees${stats.unreadMessagesCount ? ` (${stats.unreadMessagesCount})` : ''}` },
-    { id: 'profile', icon: UserCog, label: 'Mentor Profile' }
+    { id: 'profile', icon: UserCog, label: 'Mentor Profile' },
+    { id: 'billing', icon: CreditCard, label: 'Billing' }
   ];
 
   const isExpandedState = isExpanded || sidebarOpen;
@@ -378,6 +397,8 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
                   ? 'Student Mentorship Requests'
                   : activeTab === 'mentees'
                   ? 'Active Mentees'
+                  : activeTab === 'billing'
+                  ? 'Plan & Billing'
                   : 'Mentor Profile & Credentials'}
               </h1>
             </div>
@@ -499,6 +520,12 @@ export default function MentorLayout({ user, token, activeTab, setActiveTab, han
               }}
               onOpenChat={(reqRow) => setChatRequest(reqRow)}
               onOpenAction={openActionModal}
+            />
+          ) : activeTab === 'billing' ? (
+            <MentorBillingView
+              stats={stats}
+              mentees={data?.mentees || []}
+              onNotify={setBanner}
             />
           ) : (
             <MentorRequestsView
