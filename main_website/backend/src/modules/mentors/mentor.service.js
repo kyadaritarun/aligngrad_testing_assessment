@@ -5,6 +5,9 @@ const { notifyUserNotification } = require('../gigs/gigRealtime');
 const { mentorProfileBodyShape } = require('./mentor.validator');
 const { loadChatSummaryByRequest } = require('./mentorChat.service');
 const { buildMentorRequestReceivedEmail, buildMentorshipDecisionEmail } = require('./mentor.email');
+const { getQuizSkills } = require('../skills/quizSkills');
+const { profileBadges, hiredProfileIds } = require('../students/profileBadges');
+const { shapePublicStudentProfile, shapeStudentEducationList } = require('../students/publicProfileShape');
 
 function initialVerificationStatus() {
   return env.MENTOR_AUTO_APPROVE ? 'APPROVED' : 'PENDING';
@@ -139,9 +142,12 @@ async function getMentorDashboard(mentorUserId) {
   const goalByUserId = new Map(studentGoals.map((g) => [g.userId, g]));
 
   const roleIds = [...new Set(studentGoals.flatMap((g) => (Array.isArray(g.roleIds) ? g.roleIds : [])))];
-  const careerRoles = roleIds.length
-    ? await prisma.careerRole.findMany({ where: { id: { in: roleIds } } })
-    : [];
+  const studentProfileIds = studentProfiles.map((p) => p.id).filter(Boolean);
+  const [careerRoles, quizSkills, hiredSet] = await Promise.all([
+    roleIds.length ? prisma.careerRole.findMany({ where: { id: { in: roleIds } } }) : [],
+    studentIds.length ? getQuizSkills() : new Set(),
+    studentProfileIds.length ? hiredProfileIds(prisma, studentProfileIds) : new Set()
+  ]);
   const roleById = new Map(careerRoles.map((r) => [r.id, r]));
 
   const chatRequestIds = requests
@@ -156,10 +162,16 @@ async function getMentorDashboard(mentorUserId) {
     const goalTitles = (Array.isArray(sGoal?.roleIds) ? sGoal.roleIds : [])
       .map((rid) => roleById.get(rid)?.title)
       .filter(Boolean);
-    const skills = Array.isArray(sProf?.skills) ? sProf.skills : [];
-    const verifiedSkills = skills
-      .filter((sk) => Number(sk?.verifiedRating) > 0)
-      .map((sk) => ({ name: sk.name, rating: sk.verifiedRating }));
+    const badges = sProf
+      ? profileBadges(sProf, quizSkills, { hired: hiredSet.has(sProf.id) })
+      : { completeProfile: false, verifiedSkills: false, hiredOnAlignGrad: false };
+    const publicShape = shapePublicStudentProfile(sProf || {}, { badges });
+    const educationList = shapeStudentEducationList(sProf?.education);
+    const verifiedSkills = publicShape.verifiedSkills.map((sk) => ({
+      name: sk.name,
+      rating: sk.score,
+      score: sk.score
+    }));
 
     return {
       id: reqRow.id,
@@ -179,11 +191,18 @@ async function getMentorDashboard(mentorUserId) {
         regNo: sUser?.regNo || '',
         username: sProf?.username || '',
         publicProfile: Boolean(sProf?.publicProfile),
-        bio: sProf?.bio || '',
+        bio: publicShape.bio,
         educationSummary: summarizeStudentEducation(sProf?.education),
+        education: publicShape.education,
+        educationList,
+        badges: publicShape.badges,
         goalTitles,
         verifiedSkills,
-        totalSkillsCount: skills.length,
+        skills: publicShape.skills,
+        projects: publicShape.projects,
+        experience: publicShape.experience,
+        certificates: publicShape.certificates,
+        totalSkillsCount: publicShape.skills.length,
         avatarUrl: sProf?.profilePic || ''
       }
     };

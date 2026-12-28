@@ -1,19 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
-  BadgeCheck,
   CheckCircle2,
   ChevronDown,
   ExternalLink,
   Eye,
   Inbox,
-  Mail,
   MessageSquare,
   Search,
-  Target,
   Users,
-  X,
   XCircle
 } from 'lucide-react';
+import MentorRequestDrawer from './MentorRequestDrawer';
 
 const STATUS_TABS = [
   { key: 'PENDING', label: 'Pending' },
@@ -408,237 +405,13 @@ export default function MentorRequestsView({
         </div>
       )}
 
-      {/* Full Request Detail Modal */}
-      {inspectingReq ? (
-        <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setInspectingReq(null)}
-        >
-          <div
-            className="w-full max-w-xl rounded-2xl bg-white dark:bg-surface-container-lowest border border-[#E2E8F0] dark:border-outline-variant shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Student mentorship request details"
-          >
-            {(() => {
-              const s = inspectingReq.student || {};
-              const meta = STATUS_META[inspectingReq.status] || STATUS_META.PENDING;
-              return (
-                <>
-                  {/* Modal Header */}
-                  <div className="px-6 py-4 border-b border-[#E2E8F0] dark:border-outline-variant flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-full bg-[#E8EEFF] text-[#0167F6] text-sm font-bold flex items-center justify-center shrink-0 overflow-hidden border border-[#C7D8FF]">
-                        {s.avatarUrl ? (
-                          <img src={s.avatarUrl} alt={s.name} className="w-full h-full object-cover" />
-                        ) : (
-                          initialsOf(s.name)
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-base font-bold text-[#0F172A] dark:text-heading truncate">{s.name}</h3>
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${meta.pill}`}>
-                            <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
-                            <span>{meta.label}</span>
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#64748B] truncate mt-0.5">
-                          {s.educationSummary ? `${s.educationSummary} · ` : ''}
-                          {s.regNo ? `${s.regNo} · ` : ''}Requested {formatDate(inspectingReq.createdAt)}
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setInspectingReq(null)}
-                      aria-label="Close request details"
-                      className="w-8 h-8 rounded-lg border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:text-[#0F172A] cursor-pointer shrink-0"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Modal Body */}
-                  <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-[#64748B]">Topic:</span>
-                        <span className="px-2.5 py-1 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] font-bold">
-                          {inspectingReq.topic}
-                        </span>
-                      </div>
-                      {s.publicProfile && s.username ? (
-                        <a
-                          href={`/u/${encodeURIComponent(s.username)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-bold text-[#0167F6] hover:underline"
-                        >
-                          <span>Verified Profile</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      ) : null}
-                    </div>
-
-                    <div className="rounded-xl bg-[#F8FAFC] dark:bg-background border border-[#E2E8F0] dark:border-outline-variant p-4 space-y-1.5 min-w-0">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                        Student Request Message
-                      </div>
-                      <p className="text-sm text-[#0F172A] dark:text-on-surface leading-relaxed whitespace-pre-line wrap-anywhere">
-                        {inspectingReq.message}
-                      </p>
-                    </div>
-
-                    {inspectingReq.mentorResponseNote ? (
-                      <div className="rounded-xl bg-[#EFF6FF]/60 border border-[#BFDBFE] p-3.5 space-y-1 min-w-0">
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-[#1D4ED8]">
-                          Your Response Note
-                        </div>
-                        <p className="text-xs text-[#334155] leading-relaxed wrap-anywhere">
-                          &ldquo;{inspectingReq.mentorResponseNote}&rdquo;
-                        </p>
-                      </div>
-                    ) : null}
-
-                    {s.email ? (
-                      <div className="flex items-center gap-2 text-xs text-[#0F172A] dark:text-on-surface">
-                        <Mail className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
-                        <span className="font-mono">{s.email}</span>
-                      </div>
-                    ) : null}
-
-                    {(s.goalTitles?.length || 0) > 0 || (s.verifiedSkills?.length || 0) > 0 ? (
-                      <div className="space-y-2.5 pt-1">
-                        {s.goalTitles?.length > 0 ? (
-                          <div className="space-y-1.5">
-                            <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                              Career Goals
-                            </div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {s.goalTitles.map((g) => (
-                                <span
-                                  key={g}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F1F5F9] border border-[#E2E8F0] text-[#334155] text-xs font-semibold"
-                                >
-                                  <Target className="w-3 h-3 text-[#0167F6]" />
-                                  <span>{g}</span>
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        ) : null}
-
-                        {s.verifiedSkills?.length > 0 ? (
-                          <div className="space-y-1.5">
-                            <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
-                              Verified Skills
-                            </div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {s.verifiedSkills.map((sk) => (
-                                <span
-                                  key={sk.name}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] text-[#047857] text-xs font-semibold"
-                                >
-                                  <BadgeCheck className="w-3.5 h-3.5" />
-                                  <span>
-                                    {sk.name} · {sk.rating}/10
-                                  </span>
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Modal Footer */}
-                  <div className="px-6 py-4 border-t border-[#E2E8F0] dark:border-outline-variant bg-[#F8FAFC] dark:bg-background flex flex-wrap items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setInspectingReq(null)}
-                      className="px-4 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
-                    >
-                      Close
-                    </button>
-
-                    {inspectingReq.status === 'PENDING' ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const target = inspectingReq;
-                            setInspectingReq(null);
-                            onOpenAction(target, 'DECLINE');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#FECACA] bg-white text-[#DC2626] hover:bg-[#FEF2F2] text-xs font-bold cursor-pointer"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          <span>Decline</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const target = inspectingReq;
-                            setInspectingReq(null);
-                            onOpenAction(target, 'ACCEPT');
-                          }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0167F6] hover:bg-[#0052C8] text-white text-xs font-bold cursor-pointer"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Accept Request</span>
-                        </button>
-                      </>
-                    ) : inspectingReq.status === 'ACCEPTED' ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const target = inspectingReq;
-                            setInspectingReq(null);
-                            onOpenAction(target, 'COMPLETE');
-                          }}
-                          className="px-4 py-2 rounded-xl border border-[#CBD5E1] bg-white text-xs font-bold text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
-                        >
-                          Mark Completed
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const target = inspectingReq;
-                            setInspectingReq(null);
-                            onOpenChat(target);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0167F6] hover:bg-[#0052C8] text-white text-xs font-bold cursor-pointer"
-                        >
-                          <MessageSquare className="w-3.5 h-3.5" />
-                          <span>Message Mentee</span>
-                        </button>
-                      </>
-                    ) : inspectingReq.status === 'COMPLETED' ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const target = inspectingReq;
-                          setInspectingReq(null);
-                          onOpenChat(target);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0167F6] hover:bg-[#0052C8] text-white text-xs font-bold cursor-pointer"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" />
-                        <span>View Chat History</span>
-                      </button>
-                    ) : null}
-                  </div>
-                </>
-              );
-            })()}
-          </div>
-        </div>
-      ) : null}
+      <MentorRequestDrawer
+        request={inspectingReq}
+        statusMetaMap={STATUS_META}
+        onClose={() => setInspectingReq(null)}
+        onOpenAction={onOpenAction}
+        onOpenChat={onOpenChat}
+      />
     </div>
   );
 }

@@ -96,8 +96,15 @@ test('full mentorship flow: mentor verification gate, student discovery, request
       name: 'Rohan Kulkarni',
       username: 'rohan_k',
       publicProfile: true,
-      skills: [{ name: 'Node.js', rating: 7, verifiedRating: 8 }],
-      education: [{ eduType: 'College', degree: 'B.E.', fieldOfStudy: 'CSE', institute: 'RVCE' }]
+      bio: 'Backend builder focused on scalable APIs.',
+      skills: [
+        { name: 'Node.js', rating: 7, verifiedRating: 8 },
+        { name: 'PostgreSQL', rating: 7 }
+      ],
+      education: [{ eduType: 'College', degree: 'B.E.', fieldOfStudy: 'CSE', institute: 'RVCE', endDate: '2026-06' }],
+      projects: [{ title: 'Queue Worker', role: 'Lead', startDate: '2025-01', description: 'Async task processor', skills: ['Node.js'], codeUrl: 'https://github.com/rohan/qw' }],
+      experience: [{ expType: 'Internship', designation: 'Backend Intern', companyName: 'FinTech Labs', startDate: '2025-05', description: 'Built REST APIs' }],
+      certificates: [{ title: 'Honors CS', certType: 'institution', institutionName: 'RVCE', verificationStatus: 'APPROVED', adminNote: 'internal secret note' }]
     }
   });
 
@@ -158,6 +165,12 @@ test('full mentorship flow: mentor verification gate, student discovery, request
   assert.strictEqual(dash.unreadNotificationsCount, 1);
   assert.strictEqual(dash.requests[0].student.name, 'Rohan Kulkarni');
   assert.strictEqual(dash.requests[0].student.verifiedSkills[0].name, 'Node.js');
+  assert.strictEqual(dash.requests[0].student.bio, 'Backend builder focused on scalable APIs.');
+  assert.strictEqual(dash.requests[0].student.skills.length, 2);
+  assert.strictEqual(dash.requests[0].student.projects.length, 1);
+  assert.strictEqual(dash.requests[0].student.experience.length, 1);
+  assert.strictEqual(dash.requests[0].student.certificates[0].verificationStatus, 'APPROVED');
+  assert.strictEqual(dash.requests[0].student.certificates[0].adminNote, undefined);
   // Student contact details stay hidden until ACCEPTED
   assert.strictEqual(dash.requests[0].student.email, '');
 
