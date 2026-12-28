@@ -130,7 +130,7 @@ export default function MentorMenteesWorkspace({
             <span className="text-xs font-medium text-[#64748B]">{visibleRequests.length} total</span>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none]">
             {[
               { key: 'ACCEPTED', label: `Accepted (${acceptedCount})` },
               { key: 'PENDING', label: `Pending (${pendingCount})` },
@@ -140,7 +140,7 @@ export default function MentorMenteesWorkspace({
                 key={opt.key}
                 type="button"
                 onClick={() => setStatusFilter(opt.key)}
-                className={`px-3 py-1 rounded-full text-xs cursor-pointer transition-colors ${
+                className={`flex-1 whitespace-nowrap px-2 py-1 rounded-full text-[11px] text-center cursor-pointer transition-colors ${
                   statusFilter === opt.key
                     ? 'bg-[#0167F6] text-white font-bold shadow-2xs'
                     : 'bg-[#F1F5F9] dark:bg-background text-[#475569] dark:text-slate-300 hover:bg-[#E2E8F0] font-semibold'
