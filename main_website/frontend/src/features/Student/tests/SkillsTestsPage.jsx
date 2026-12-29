@@ -31,6 +31,18 @@ function Bar({ score, need, tone = 'bg-[linear-gradient(90deg,#0167F6,#6378F9)]'
   );
 }
 
+function actionButtonClass({ wasTested = false, triesState, compact = false } = {}) {
+  const size = compact ? 'h-8 px-3 text-[12.5px]' : 'h-9 px-3.5 text-[13.5px]';
+  const base = `inline-flex ${size} shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-[9px] font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55`;
+  if (triesState === 'learnMore' || triesState === 'needsVideo') {
+    return `${base} border border-[#C9D1E3] bg-[#F8FAFF] text-[#1B2B55] shadow-[0_1px_2px_rgba(14,27,61,0.06)] hover:border-[#6378F9] hover:bg-white hover:text-[#0E1B3D]`;
+  }
+  if (wasTested) {
+    return `${base} border border-[#C9D1E3] bg-white text-[#0E1B3D] shadow-[0_1px_2px_rgba(14,27,61,0.08)] hover:border-[#0167F6] hover:bg-[#F4F6FE] hover:text-[#0167F6]`;
+  }
+  return `${base} border border-[#0167F6] bg-[#0167F6] text-white shadow-[0_4px_12px_-4px_rgba(1,103,246,0.75)] hover:border-[#0052C8] hover:bg-[#0052C8]`;
+}
+
 /**
  * A skill's test button, by its tries (server: students/testTries.js): the test itself (`children`,
  * `onTest`), a video to watch on Courses to unlock the last try, or learn.aligngrad.com once the
@@ -385,13 +397,7 @@ export default function SkillsTestsPage({
                           const jobStatus = jobsLine(skill.name, wasTested ? score : 0, jobs);
                           const hasNeed = jobStatus.includes('need');
                           const meetsBar = jobStatus.startsWith('Meets');
-                          const actionBtnClass =
-                            'inline-flex h-8 items-center justify-center whitespace-nowrap rounded-[8px] border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6] ' +
-                            (skill?.tries?.state === 'learnMore' || skill?.tries?.state === 'needsVideo'
-                              ? 'border-[#E1E5F2] bg-[#F8FAFF] text-[#475373] hover:border-[#C9D1E3] hover:text-[#0E1B3D]'
-                              : wasTested
-                                ? 'border-[#C9D1E3] bg-white text-[#1B2B55] hover:border-[#0167F6] hover:bg-[#F4F6FE] hover:text-[#0167F6]'
-                                : 'border-[#BFD5FF] bg-[#F4F8FF] text-[#0167F6] hover:border-[#0167F6] hover:bg-[#0167F6] hover:text-white');
+                          const actionBtnClass = actionButtonClass({ wasTested, triesState: skill?.tries?.state });
                           return (
                             <tr key={skill.name} className="transition-colors hover:bg-[#FAFBFD]">
                               <td className="py-3.5 pl-6 pr-3 align-middle">
@@ -440,7 +446,7 @@ export default function SkillsTestsPage({
                                   <button
                                     type="button"
                                     onClick={() => setResultLaunchId(skill.lastLaunchId)}
-                                    className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-[8px] border border-[#D5DEFF] bg-[#F4F6FE] px-3 text-[13px] font-semibold text-[#0B3FA8] transition-colors hover:border-[#0167F6] hover:bg-[#E8EEFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6]"
+                                    className="inline-flex h-9 cursor-pointer items-center justify-center whitespace-nowrap rounded-[9px] border border-[#C9D1E3] bg-[#F4F6FE] px-3.5 text-[13.5px] font-semibold text-[#0B3FA8] shadow-[0_1px_2px_rgba(14,27,61,0.06)] transition-all hover:border-[#0167F6] hover:bg-[#E8EEFF] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6]"
                                   >
                                     View result
                                   </button>
@@ -500,7 +506,7 @@ export default function SkillsTestsPage({
                                 <button
                                   type="button"
                                   onClick={() => setResultLaunchId(skill.lastLaunchId)}
-                                  className="inline-flex h-8 items-center rounded-[8px] border border-[#D5DEFF] bg-[#F4F6FE] px-2.5 text-[12.5px] font-semibold text-[#0B3FA8]"
+                                  className="inline-flex h-8 cursor-pointer items-center rounded-[9px] border border-[#C9D1E3] bg-[#F4F6FE] px-3 text-[12.5px] font-semibold text-[#0B3FA8] shadow-[0_1px_2px_rgba(14,27,61,0.06)] hover:border-[#0167F6] hover:bg-[#E8EEFF]"
                                 >
                                   View result
                                 </button>
@@ -512,7 +518,7 @@ export default function SkillsTestsPage({
                                 onTest={() => open(skill.name)}
                                 goToTab={goToTab}
                                 label={skill.retakeAt ? `${skill.name} test opens again on ${formatShortDate(skill.retakeAt)}` : `${wasTested ? 'Retake' : 'Take'} ${skill.name} test`}
-                                className="inline-flex h-8 items-center rounded-[8px] border border-[#BFD5FF] bg-[#F4F8FF] px-3 text-[12.5px] font-semibold text-[#0167F6]"
+                                className={actionButtonClass({ wasTested, triesState: skill?.tries?.state, compact: true })}
                               >
                                 {skill.retakeAt ? `Retake ${formatShortDate(skill.retakeAt)}` : wasTested ? 'Retake' : 'Take test'}
                               </TestButton>
@@ -672,14 +678,14 @@ export default function SkillsTestsPage({
                   <ul className="m-0 flex list-none flex-col gap-2 p-0">
                     {suggestions.map((item) => (
                       <li key={item.name}>
-                        <button type="button" onClick={() => open(item.name)} className="flex w-full items-center justify-between gap-2.5 rounded-[12px] border border-[#E1E5F2] bg-white px-3.5 py-3 text-left hover:border-[#6378F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6]">
+                        <button type="button" onClick={() => open(item.name)} className="group flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border border-[#E1E5F2] bg-white px-3.5 py-3 text-left transition-colors hover:border-[#6378F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6]">
                           <span className="flex flex-col">
                             <span className={`font-semibold ${INK}`}>{item.name}</span>
                             <span className={`text-[13.5px] ${MUTED}`}>
                               In {item.count} job{item.count === 1 ? '' : 's'}
                             </span>
                           </span>
-                          <span className="font-semibold text-[#0167F6]">Take test</span>
+                          <span className="inline-flex h-8 shrink-0 items-center rounded-[8px] bg-[#0167F6] px-3 text-[12.5px] font-semibold text-white shadow-[0_2px_6px_-2px_rgba(1,103,246,0.65)] transition-colors group-hover:bg-[#0052C8]">Take test</span>
                         </button>
                       </li>
                     ))}

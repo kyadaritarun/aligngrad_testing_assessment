@@ -175,7 +175,7 @@ export default function RecruiterSidebar({
         )}
 
         {/* Navigation list */}
-        <nav aria-label="Recruiter hub" className="custom-scrollbar flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-1">
+        <nav aria-label="Recruiter hub" className="no-scrollbar flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-1">
           {navItems.map((item) => {
             const active = activeItemId === item.id;
             const hasSubItems = Array.isArray(item.subItems) && item.subItems.length > 0;

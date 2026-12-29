@@ -658,7 +658,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
               )}
             </div>
 
-            <nav className="flex-1 space-y-1 overflow-y-auto custom-scrollbar px-1">
+            <nav className="no-scrollbar flex-1 space-y-1 overflow-y-auto px-1">
               {navItems.map(item => (
                 <SidebarNavItem
                   key={item.id}
