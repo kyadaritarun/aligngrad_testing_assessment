@@ -3,6 +3,8 @@ const { prisma } = require('../../infrastructure/database');
 const env = require('../../config/env');
 const assessmentRepo = require('../../services/questionBank/repositories/assessmentRepository');
 const { getTestTries, retakeAfter, skillKey, getLearnUrl } = require('./testTries');
+const { classifySkill } = require('../skills/skillClassification');
+const { isObviousJunkSkill } = require('./skillValidation.service');
 
 const DEFAULT_PASS_PERCENT = 70;
 const DEFAULT_MIN_TRUST = 70;
@@ -88,6 +90,23 @@ async function assertEligibleForSkillTest({ userId, profile, skillName }, deps =
   const cleanSkill = String(skillName || '').trim();
   if (!cleanSkill) {
     const err = new Error('skillName is required');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (isObviousJunkSkill(cleanSkill)) {
+    const err = new Error(`“${cleanSkill}” does not look like a recognized skill name.`);
+    err.statusCode = 400;
+    throw err;
+  }
+  const matchingEntry = (profile?.skills || []).find((s) => skillKey(s?.name) === skillKey(cleanSkill)) || null;
+  const skillCategory = classifySkill(cleanSkill, matchingEntry);
+  if (skillCategory === 'soft') {
+    const err = new Error(`${cleanSkill} is a soft skill and uses self-rating instead of a proctored MCQ test. Rate it under Self-rated skills and showcase it in your Intro Video.`);
+    err.statusCode = 400;
+    throw err;
+  }
+  if (skillCategory !== 'technical') {
+    const err = new Error(`${cleanSkill} is a non-technical skill and uses self-rating instead of a proctored technical exam. Update it under Self-rated skills.`);
     err.statusCode = 400;
     throw err;
   }

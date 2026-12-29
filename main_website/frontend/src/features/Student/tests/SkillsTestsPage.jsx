@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BadgeCheck, GraduationCap } from 'lucide-react';
 import { apiFetch, userMessage } from '../../../services/apiClient';
+import { analyzeSkillSearch, classifySkill, isKnownSkillOrKeyword } from '../../../utils/skillMatcher';
 import { cleanSkill } from '../profile/profileRules';
 import { BODY, CARD, HEADING_FONT, INK, LINK, MUTED, PAGE, PRIMARY, SECONDARY } from '../profile/profileTheme';
 import { ComboInput, Dropdown, ErrorBanner, Spinner } from '../profile/ui';
@@ -98,6 +99,7 @@ export default function SkillsTestsPage({
   const [launchLock, setLaunchLock] = useState(null);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [newSkillError, setNewSkillError] = useState('');
   const [saving, setSaving] = useState('');
   const [saveError, setSaveError] = useState('');
 
@@ -526,7 +528,7 @@ export default function SkillsTestsPage({
                   <h2 id="self" className="m-0 text-[16px]">
                     <span className={`${HEADING_FONT} font-bold ${INK}`}>Self-rated</span>
                   </h2>
-                  <span className={MUTED}>No test for these yet. Recruiters see them marked “self-rated”.</span>
+                  <span className={MUTED}>Soft &amp; non-technical skills (Communication, Sales &amp; Marketing, etc.) — rated 1 to 10. Showcase communication skills with your Profile Intro Video.</span>
                   {profile?.skillsLockedUntil && (
                     <span className="text-[14px] font-semibold text-[#8A3F06]">You can change these ratings again on {formatShortDate(profile.skillsLockedUntil)}.</span>
                   )}
@@ -541,7 +543,15 @@ export default function SkillsTestsPage({
                     <li key={skill.name} className="flex items-center gap-3 rounded-[12px] border border-dashed border-[#9AA6C8] bg-[#FBFCFF] px-3.5 py-2.5">
                       <span className="flex flex-col">
                         <span className={`font-semibold ${INK}`}>{skill.name}</span>
-                        <span className={`text-[12.5px] ${MUTED}`}>{skill.technical ? 'Test coming soon' : 'No test for this skill'}</span>
+                        <span className={`text-[12.5px] ${MUTED}`}>
+                          {skill.soft
+                            ? 'Soft skill · self-rated'
+                            : skill.nonTechnical
+                              ? 'Non-technical · self-rated'
+                              : skill.technical
+                                ? 'Test coming soon'
+                                : 'Non-technical · self-rated'}
+                        </span>
                       </span>
                       <span className="flex items-center gap-1.5">
                         <Dropdown id={`self-${skill.name}`} ariaLabel={`Your rating for ${skill.name}`} size="sm" value={String(skill.rating || 1)} onChange={(value) => saveRating(skill.name, value)} options={RATINGS} disabled={Boolean(saving) || Boolean(profile?.skillsLockedUntil)} className="w-[68px]" />
@@ -560,11 +570,61 @@ export default function SkillsTestsPage({
                 <span className={`${HEADING_FONT} font-bold ${INK}`}>Test a new skill</span>
               </h2>
               <div
-                onKeyDown={(event) => {
+                onKeyDown={async (event) => {
                   if (event.key === 'Enter' && !event.defaultPrevented && search.trim()) {
                     event.preventDefault();
-                    open(search.trim());
-                    setSearch('');
+                    const analyzed = analyzeSkillSearch(search.trim(), []);
+                    if (analyzed.isJunk) {
+                      setNewSkillError('Enter a real technical skill name (for example Java, SQL, Excel, or React).');
+                      return;
+                    }
+                    if (analyzed.didYouMean) {
+                      setNewSkillError(`“${analyzed.clean}” looks like a typo. Did you mean “${analyzed.didYouMean}”?`);
+                      return;
+                    }
+                    const target = analyzed.exactMatch?.skill || analyzed.clean;
+                    if (analyzed.exactMatch || isKnownSkillOrKeyword(target)) {
+                      const cat = analyzed.exactMatch?.category || classifySkill(target);
+                      if (cat !== 'technical') {
+                        setNewSkillError(
+                          `${target} is a ${cat === 'soft' ? 'soft skill' : 'non-technical skill'} — self-rate it in Your Profile or under Self-rated instead of taking a technical exam.`
+                        );
+                        return;
+                      }
+                      setNewSkillError('');
+                      open(target);
+                      setSearch('');
+                      return;
+                    }
+                    if (token) {
+                      try {
+                        const res = await apiFetch('/student/skills/validate', {
+                          method: 'POST',
+                          token,
+                          json: { skillName: target }
+                        });
+                        const data = await res.json().catch(() => null);
+                        if (res.ok && data) {
+                          if (!data.valid) {
+                            setNewSkillError(data.reason || `“${target}” is not a recognized skill.`);
+                            return;
+                          }
+                          if (data.category !== 'technical') {
+                            setNewSkillError(
+                              `${data.normalized || target} is a ${data.category === 'soft' ? 'soft skill' : 'non-technical skill'} — self-rate it in Your Profile or under Self-rated instead of taking a technical exam.`
+                            );
+                            return;
+                          }
+                          setNewSkillError('');
+                          open(data.normalized || target);
+                          setSearch('');
+                          return;
+                        }
+                      } catch {
+                        // Fall through to helpful prompt below if offline
+                      }
+                    }
+                    setNewSkillError('Pick a recognized technical skill from suggestions or validate custom skills in Your Profile.');
                   }
                 }}
               >
@@ -574,17 +634,34 @@ export default function SkillsTestsPage({
                 <ComboInput
                   id="new-skill"
                   value={search}
-                  onChange={setSearch}
+                  onChange={(value) => {
+                    setSearch(value);
+                    setNewSkillError('');
+                  }}
                   onPick={(name) => {
-                    open(name);
+                    const target = cleanSkill(name).trim();
+                    const cat = classifySkill(target);
+                    if (cat !== 'technical') {
+                      setNewSkillError(
+                        `${target} is a ${cat === 'soft' ? 'soft skill' : 'non-technical skill'} — self-rate it in Your Profile or under Self-rated instead of taking a technical exam.`
+                      );
+                      return;
+                    }
+                    setNewSkillError('');
+                    open(target);
                     setSearch('');
                   }}
                   suggestions={SKILL_NAMES}
                   clean={cleanSkill}
-                  placeholder="e.g. Tableau, React, Tally"
+                  placeholder="e.g. React, Python, SQL"
                   maxLength={60}
                 />
               </div>
+              {newSkillError ? (
+                <p role="alert" className="m-0 text-[13px] font-medium text-[#B42318]">
+                  {newSkillError}
+                </p>
+              ) : null}
               {suggestions.length > 0 && (
                 <>
                   <span className={MUTED}>Asked for in open jobs</span>

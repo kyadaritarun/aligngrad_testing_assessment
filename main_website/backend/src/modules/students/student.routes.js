@@ -14,6 +14,7 @@ const {
   generateTestSchema,
   submitSkillTestSchema,
   launchProctoredTestSchema,
+  validateSkillSchema,
   saveIntroVideoSchema
 } = require('./student.validator');
 
@@ -30,6 +31,7 @@ router.get('/jobs', authMiddleware, relaxedLimit, studentController.getJobs);
 router.post('/jobs/:jobId/apply', authMiddleware, relaxedLimit, validate(applyJobSchema), studentController.applyJob);
 router.post('/tests', authMiddleware, relaxedLimit, validate(submitTestSchema), studentController.submitTest);
 router.get('/tests/skills', authMiddleware, relaxedLimit, studentController.getTechnicalSkills);
+router.post('/skills/validate', authMiddleware, relaxedLimit, validate(validateSkillSchema), studentController.validateCandidateSkill);
 // costlyLimit: each start picks questions and opens a test session (30 an hour per user by default).
 router.post('/tests/generate', authMiddleware, relaxedLimit, costlyLimit, validate(generateTestSchema), studentController.generateSkillTest);
 router.post('/tests/submit', authMiddleware, relaxedLimit, validate(submitSkillTestSchema), studentController.submitSkillTest);

@@ -223,3 +223,62 @@ test('the public job page never includes the answer key', async () => {
   assert.strictEqual(res.body.screeningQuestions[0].question, 'Pick one');
   assert.ok(!JSON.stringify(res.body).includes('correctAnswer'));
 });
+
+test('getCompanyJobs and getStudentApplications batch queries without N+1 DB calls and errorHandler maps P2037 to 503', async () => {
+  const { user, company } = await makeRecruiter();
+  const c1 = await makeCandidate('BatchOne');
+  const c2 = await makeCandidate('BatchTwo');
+  const j1 = await prisma.job.create({ data: { companyId: company.id, title: 'Backend Dev', description: 'x', requirements: [{ skillName: 'SQL', minRating: 6 }] } });
+  const j2 = await prisma.job.create({ data: { companyId: company.id, title: 'Frontend Dev', description: 'x', requirements: [{ skillName: 'React', minRating: 6 }] } });
+  const j3 = await prisma.job.create({ data: { companyId: company.id, title: 'Fullstack Dev', description: 'x', requirements: [{ skillName: 'Node.js', minRating: 6 }] } });
+  await prisma.application.create({ data: { jobId: j1.id, studentId: c1.profile.id, status: 'APPLIED', answers: [] } });
+  await prisma.application.create({ data: { jobId: j1.id, studentId: c2.profile.id, status: 'APPLIED', answers: [] } });
+  await prisma.application.create({ data: { jobId: j2.id, studentId: c1.profile.id, status: 'SHORTLISTED', answers: [] } });
+  await prisma.application.create({ data: { jobId: j3.id, studentId: c2.profile.id, status: 'APPLIED', answers: [] } });
+
+  const origAppFindMany = prisma.application.findMany;
+  const origProfFindMany = prisma.profile.findMany;
+  const origProfFindUnique = prisma.profile.findUnique;
+  let appFindManyCalls = 0;
+  let profFindManyCalls = 0;
+  let profFindUniqueCalls = 0;
+  prisma.application.findMany = async (args) => {
+    appFindManyCalls += 1;
+    return origAppFindMany(args);
+  };
+  prisma.profile.findMany = async (args) => {
+    profFindManyCalls += 1;
+    return origProfFindMany(args);
+  };
+  prisma.profile.findUnique = async (args) => {
+    profFindUniqueCalls += 1;
+    return origProfFindUnique(args);
+  };
+
+  try {
+    const jobsRes = fakeRes();
+    await recruiter.getCompanyJobs({ user }, jobsRes);
+    assert.strictEqual(jobsRes.statusCode, 200);
+    assert.strictEqual(jobsRes.body.length, 3);
+    assert.strictEqual(appFindManyCalls, 2, 'should batch job applications + hiredProfileIds in 2 flat queries regardless of 3 jobs');
+    assert.strictEqual(profFindManyCalls, 1, 'should fetch all applicant profiles in 1 batch query');
+    assert.strictEqual(profFindUniqueCalls, 0, 'should not run N+1 profile.findUnique queries');
+
+    appFindManyCalls = 0;
+    const appsRes = fakeRes();
+    await student.getStudentApplications({ user: c1.user }, appsRes);
+    assert.strictEqual(appsRes.statusCode, 200);
+    assert.strictEqual(appsRes.body.length, 2);
+    assert.strictEqual(profFindUniqueCalls, 1, 'only 1 profile lookup for caller');
+  } finally {
+    prisma.application.findMany = origAppFindMany;
+    prisma.profile.findMany = origProfFindMany;
+    prisma.profile.findUnique = origProfFindUnique;
+  }
+
+  const errorHandler = require('../../src/middleware/errorHandler');
+  const errRes = fakeRes();
+  errorHandler({ code: 'P2037', message: 'Too many database connections opened' }, { method: 'GET', originalUrl: '/api/recruiter/jobs' }, errRes, () => {});
+  assert.strictEqual(errRes.statusCode, 503);
+  assert.match(errRes.body.error, /Database connections are busy/i);
+});

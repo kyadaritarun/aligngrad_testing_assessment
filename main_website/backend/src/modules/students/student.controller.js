@@ -25,6 +25,8 @@ const { premiumState, activePlanLabelForUser } = require('../payments/plans');
 const { checkJobApplyAllowance } = require('./studentAllowance');
 const { listPartnerInstitutions } = require('./institutions.service');
 const proctorSync = require('./proctorSync.service');
+const { classifySkill } = require('../skills/skillClassification');
+const { validateCandidateSkillInput } = require('./skillValidation.service');
 
 // A candidate must fill every General-tab field before applying to jobs or taking skill
 // tests, and upload an intro video before applying (`needsVideo`). The rest of the portal
@@ -106,21 +108,26 @@ exports.getProfile = async (req, res) => {
 // For untestable technical skills (no quiz in bank) and soft skills, candidates are allowed
 // to self-rate from 1 to 10.
 function reconcileSkills(incoming, existing, skillsWithMCQs = new Set()) {
-  const byName = new Map((existing || []).map((s) => [String(s.name).trim().toLowerCase(), s]));
+  const byName = new Map((existing || []).map((s) => [skillKey(s.name), s]));
   return (incoming || [])
-    .filter((s) => s && s.name && String(s.name).trim())
+    .filter((s) => s && s.name && skillKey(s.name))
     .map((s) => {
       const cleanName = String(s.name).trim();
-      const canonicalName = cleanName.toLowerCase();
+      const canonicalName = skillKey(cleanName);
       const prior = byName.get(canonicalName);
+      const incomingType = s.skillType && ['technical', 'domain', 'soft'].includes(s.skillType)
+        ? s.skillType
+        : prior?.skillType;
+      const category = classifySkill(cleanName, { skillType: incomingType }, { skillsWithMCQs });
       const hasMcq = skillsWithMCQs.has(canonicalName);
+      const isTestable = category === 'technical';
 
       let rating;
-      if (hasMcq) {
-        // Skill with MCQ: Candidate cannot self-rate. Retain existing server test rating, or default to 1.
+      if (hasMcq && isTestable) {
+        // Testable technical skill with active MCQ bank: server owns rating (defaults to 1).
         rating = prior ? (prior.rating || 1) : 1;
       } else {
-        // Untested technical skills or soft skills: candidate is allowed to self-rate (1-10)
+        // Non-technical & soft skills (and unbanked skills): allow candidate self-rating 1-10.
         const incomingRating = parseInt(s.rating, 10);
         if (!isNaN(incomingRating) && incomingRating >= 1 && incomingRating <= 10) {
           rating = incomingRating;
@@ -134,6 +141,7 @@ function reconcileSkills(incoming, existing, skillsWithMCQs = new Set()) {
       if (vr !== undefined && vr !== null) skill.verifiedRating = vr;
       const ls = prior ? prior.lastScore : undefined;
       if (ls !== undefined && ls !== null) skill.lastScore = ls;
+      skill.skillType = category;
       return skill;
     });
 }
@@ -624,24 +632,35 @@ exports.getTechnicalSkills = async (req, res) => {
     // The wait and the tries per skill: 2, a 3rd after a full video, then learn.aligngrad.com.
     const tries = await getTestTries(req.user.id, skills.map(s => s?.name).filter(Boolean));
 
-    // When Proctor Assessment is configured, every skill added on the profile is testable (AI generates missing Q&As).
-    // In non-proctor mode, include skills in TECHNICAL_SKILLS, skills with active MCQs, or skills with prior attempts.
+    // Strict Technical-Only Tests:
+    // Only Technical skills (TECHNICAL_SKILLS + technical keywords/AI 'technical' + active Question Bank quizzes)
+    // require Proctor exams. Non-technical business/domain skills (Sales & Marketing, Recruitment, Accounting)
+    // and soft skills (Communication, Problem Solving) stay Self-rated unless previously tested.
     const technicalSkills = skills
       .filter(s => {
         const k = skillKey(s?.name);
         if (!k) return false;
+        const category = classifySkill(s.name, s, { skillsWithMCQs });
+        if (category !== 'technical') return latestAttempt.has(k) || skillsWithMCQs.has(k);
         return proctorEnabled || TECHNICAL_SKILLS.has(k) || skillsWithMCQs.has(k) || latestAttempt.has(k);
       })
       .map(s => {
         const k = skillKey(s.name);
         const latest = latestAttempt.get(k) || null;
+        const category = classifySkill(s.name, s, { skillsWithMCQs });
+        const soft = category === 'soft';
         const hasQuiz = skillsWithMCQs.has(k) || latest?.source === 'proctor';
+        const isTechnical = category === 'technical';
+        const canTestNow = isTechnical ? (hasQuiz || proctorEnabled) : hasQuiz;
         const tried = tries.get(k) || { state: 'open', triesUsed: 0, retakeAt: null };
         const savedPct = latest?.score ?? (s.lastScore !== undefined && s.lastScore !== null ? s.lastScore : null);
         return {
           name: String(s.name).trim(),
           rating: s.rating,
           verifiedRating: s.verifiedRating || null,
+          skillType: category,
+          isSoft: soft,
+          isNonTechnical: !isTechnical,
           lastScore: savedPct,
           lastRating: latest?.rating ?? (savedPct !== null ? Math.max(1, Math.min(10, Math.round(savedPct / 10))) : null),
           lastAttemptId: latest?.externalAttemptId || latest?.id || null,
@@ -649,8 +668,8 @@ exports.getTechnicalSkills = async (req, res) => {
           source: latest?.source || null,
           trustScore: latest?.trustScore ?? null,
           hasQuiz: hasQuiz,
-          canTestNow: hasQuiz || proctorEnabled,
-          autoVerifiedForNow: !(hasQuiz || proctorEnabled),
+          canTestNow,
+          autoVerifiedForNow: !canTestNow,
           testedAt: testedAt.get(k) || null,
           retakeAt: tried.retakeAt, // can't be tested again before this
           retakeDays: env.SKILL_TEST_RETAKE_DAYS, // wait after starting a test (0 = none)
@@ -1040,14 +1059,26 @@ exports.getStudentApplications = async (req, res) => {
       where: { studentId: profile.id }
     });
 
-    const populatedApps = await Promise.all(applications.map(async app => {
-      const job = app.job || await prisma.job.findUnique({
-        where: { id: app.jobId }
-      });
+    const missingJobIds = [...new Set(applications.map((app) => (!app.job && app.jobId ? app.jobId : null)).filter(Boolean))];
+    const jobs = missingJobIds.length > 0
+      ? await prisma.job.findMany({ where: { id: { in: missingJobIds } } })
+      : [];
+    const jobById = new Map(jobs.map((job) => [job.id, job]));
+
+    const companyIds = [...new Set(
+      applications
+        .map((app) => (app.job || jobById.get(app.jobId))?.companyId)
+        .filter(Boolean)
+    )];
+    const companies = companyIds.length > 0
+      ? await prisma.company.findMany({ where: { id: { in: companyIds } } })
+      : [];
+    const companyById = new Map(companies.map((company) => [company.id, company]));
+
+    const populatedApps = applications.map((app) => {
+      const job = app.job || jobById.get(app.jobId);
       if (!job) return null;
-      const company = await prisma.company.findUnique({
-        where: { id: job.companyId }
-      });
+      const company = companyById.get(job.companyId) || job.company || null;
       // The company's rejection reason and note stay with the company (sheet case 13).
       const { rejectReason, rejectNote, ...ownApp } = app;
       return {
@@ -1060,12 +1091,15 @@ exports.getStudentApplications = async (req, res) => {
           company: publicCompany(company)
         }
       };
-    }));
+    });
 
     // Filter out nulls if any job was deleted
     res.json(populatedApps.filter(Boolean));
   } catch (err) {
     console.error(err);
+    if (err?.code === 'P2037' || err?.code === 'P1001') {
+      return res.status(503).json({ error: 'Database connections are busy right now. Please try again in a moment.' });
+    }
     res.status(500).json({ error: 'Server error fetching student applications' });
   }
 };
@@ -1129,6 +1163,16 @@ exports.getPartnerInstitutions = async (req, res) => {
   } catch (err) {
     console.error('Error fetching partner institutions:', err);
     res.json({ institutions: [] });
+  }
+};
+
+exports.validateCandidateSkill = async (req, res) => {
+  try {
+    const result = await validateCandidateSkillInput(req.body?.skillName);
+    return res.json(result);
+  } catch (err) {
+    console.error('Error validating skill:', err);
+    return res.status(500).json({ error: 'Server error validating skill name' });
   }
 };
 

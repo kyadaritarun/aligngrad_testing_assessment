@@ -419,7 +419,7 @@ export default function CandidateHome({ profile, user, token, jobs = [], applica
                   {skills.map((skill) => {
                     const verified = skill.verifiedRating != null && skill.verifiedRating > 0;
                     const score = verified ? skill.verifiedRating : skill.rating || 1;
-                    const tested = skillHasTest(skill.name, techSkills, proctorEnabled);
+                    const tested = skillHasTest(skill.name, techSkills, proctorEnabled, skill);
                     const how = verified ? 'Verified by a test' : tested ? 'Not tested yet' : 'Self-rated';
                     return (
                       <li key={skill.name} className="flex items-center gap-3">

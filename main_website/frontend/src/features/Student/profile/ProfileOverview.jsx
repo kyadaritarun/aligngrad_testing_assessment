@@ -553,7 +553,7 @@ export default function ProfileOverview({ data, user, sectionItems, scrollTarget
           <ul className="m-0 flex list-none flex-wrap gap-2 border-t border-[#EEF0F6] px-5 py-5 sm:px-6">
             {skills.map((skill) => {
               const verified = Number(skill.verifiedRating) > 0;
-              const tested = skillHasTest(skill.name, techSkills, proctorEnabled);
+              const tested = skillHasTest(skill.name, techSkills, proctorEnabled, skill);
               const attemptInfo = (techSkills || []).find((item) => item.name?.trim().toLowerCase() === skill.name?.trim().toLowerCase());
               const attempted = Boolean(attemptInfo?.testedAt || (skill.lastScore !== null && skill.lastScore !== undefined));
               return (

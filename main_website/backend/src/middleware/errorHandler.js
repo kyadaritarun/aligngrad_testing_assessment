@@ -13,6 +13,14 @@ const errorHandler = (err, req, res, next) => {
     });
   }
 
+  // Prisma P2037 (PostgreSQL max_connections exhausted) / P1001 (unreachable DB)
+  if (err.code === 'P2037' || err.code === 'P1001') {
+    console.error(`[DB BUSY] ${req.method} ${req.originalUrl}: ${err.code} ${err.message}`);
+    return res.status(503).json({
+      error: 'Database connections are busy right now. Please try again in a moment.'
+    });
+  }
+
   console.error(`[ERROR EXCEPTION] ${req.method} ${req.originalUrl}:`, err.stack || err);
 
   const statusCode = err.statusCode || err.status || 500;

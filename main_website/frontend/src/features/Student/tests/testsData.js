@@ -2,8 +2,8 @@
 // Skills come from GET /student/tests/skills (technical skills on the profile, with
 // hasQuiz and testedAt), the profile (every skill) and GET /student/jobs (skill bars,
 // missingRequirements, requirementStatuses).
-import { ALL_SKILLS } from '../../../constants';
 import { formatShortDate } from '../../../utils/format';
+import { classifySkill, EXPANDED_SKILL_CATALOG } from '../../../utils/skillMatcher';
 import { companyOf } from '../home/homeData';
 
 export { formatShortDate };
@@ -19,7 +19,7 @@ export const PASS_MARK = 7;
 /** A test session lasts 30 minutes on the server (TestSession.expiresAt). */
 export const TEST_MINUTES = 30;
 
-export const SKILL_NAMES = [...new Set(ALL_SKILLS.map((item) => item.skill))];
+export const SKILL_NAMES = [...new Set(EXPANDED_SKILL_CATALOG.filter((item) => item.type === 'technical').map((item) => item.skill))];
 
 const key = (name) => String(name || '').trim().toLowerCase();
 
@@ -97,8 +97,8 @@ export function suggestedSkills(jobs, skills, limit = 4) {
 }
 
 /**
- * Splits skills for the page: tested / testable (a test exists or Proctor mode covers it)
- * and self-rated (no test yet).
+ * Splits skills for the page: strictly technical (or previously tested/quiz-backed)
+ * under Skills with a test, and soft + non-technical domain skills under Self-rated.
  */
 export function splitSkills(profileSkills, techSkills, proctorEnabled = false) {
   const tech = new Map((techSkills || []).map((skill) => [key(skill.name), skill]));
@@ -112,16 +112,34 @@ export function splitSkills(profileSkills, techSkills, proctorEnabled = false) {
       if (seen.has(normalized)) return;
       seen.add(normalized);
       const info = tech.get(normalized);
-      const canTestWithProctor = Boolean(proctorEnabled) && info?.canTestNow !== false;
+      const category = classifySkill(skill.name, skill, techSkills);
+      const isTechnical = category === 'technical';
       const alreadyTested = Boolean(
         info?.testedAt ||
         Number(skill.verifiedRating) > 0 ||
         savedPercentOf(skill) !== null
       );
+      if (!isTechnical && !alreadyTested && !info?.hasQuiz) {
+        selfRated.push({
+          ...skill,
+          ...(info || {}),
+          soft: category === 'soft',
+          nonTechnical: category === 'domain',
+          technical: false
+        });
+        return;
+      }
+      const canTestWithProctor = Boolean(proctorEnabled) && isTechnical && info?.canTestNow !== false;
       if (info?.hasQuiz || canTestWithProctor || alreadyTested) {
         testable.push({ ...skill, ...(info || {}) });
       } else {
-        selfRated.push({ ...skill, technical: Boolean(info) });
+        selfRated.push({
+          ...skill,
+          ...(info || {}),
+          soft: category === 'soft',
+          nonTechnical: category === 'domain',
+          technical: isTechnical
+        });
       }
     });
   return { testable, selfRated };

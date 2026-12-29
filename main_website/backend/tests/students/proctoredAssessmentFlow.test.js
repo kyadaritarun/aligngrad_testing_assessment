@@ -210,7 +210,7 @@ test('launchProctoredSkillTest -> started webhook -> result webhook updates 1-10
   assert.equal(reactRow.lastLaunchId, launch2.id);
 });
 
-test('getTechnicalSkills returns every skill added to Profile (including soft/custom skills) when Proctor is enabled', async () => {
+test('getTechnicalSkills returns only technical skills (excluding soft & non-technical domain skills) when Proctor is enabled', async () => {
   const savedUrl = env.PROCTOR_APP_URL;
   const savedApi = env.PROCTOR_API_BASE_URL;
   const savedKey = env.INTERNAL_PROCTOR_API_KEY;
@@ -229,8 +229,11 @@ test('getTechnicalSkills returns every skill added to Profile (including soft/cu
         username: 'aarti_j',
         skills: [
           { name: 'Python', rating: 1 },
+          { name: 'Flutter', rating: 1 },
           { name: 'Communication Skills', rating: 1 },
-          { name: 'Custom Prompt Craft', rating: 1 }
+          { name: 'Sales & Marketing', rating: 1 },
+          { name: 'Recruitment', rating: 1 },
+          { name: 'DuckDB', rating: 1, skillType: 'technical' }
         ]
       }
     });
@@ -241,7 +244,7 @@ test('getTechnicalSkills returns every skill added to Profile (including soft/cu
     assert.equal(res.body.proctorEnabled, true);
     assert.deepStrictEqual(
       res.body.technicalSkills.map((s) => s.name),
-      ['Python', 'Communication Skills', 'Custom Prompt Craft']
+      ['Python', 'Flutter', 'DuckDB']
     );
     assert.ok(res.body.technicalSkills.every((s) => s.canTestNow === true));
   } finally {

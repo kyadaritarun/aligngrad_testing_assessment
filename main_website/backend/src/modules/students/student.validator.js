@@ -55,7 +55,8 @@ const updateProfileSchema = {
     skills: z.array(z.object({
       name: z.string().min(1, 'Skill name is required').max(60, 'Skill name is too long'),
       rating: z.number().int().min(0).max(100),
-      verifiedRating: z.number().int().min(0).max(100).optional().nullable()
+      verifiedRating: z.number().int().min(0).max(100).optional().nullable(),
+      skillType: z.enum(['technical', 'domain', 'soft']).optional().nullable()
     })).max(100, 'Too many skills').optional().nullable(),
     socialLinks: z.object({
       linkedin: optionalWebUrl('Invalid LinkedIn link'),
@@ -198,6 +199,12 @@ const launchProctoredTestSchema = {
   })
 };
 
+const validateSkillSchema = {
+  body: z.object({
+    skillName: z.string().trim().min(1, 'Skill name is required').max(60, 'Skill name is too long')
+  })
+};
+
 // "Set career goal": 1 to 3 different CareerRole ids (students/careerGoals.js MAX_GOALS).
 const saveCareerGoalsSchema = {
   body: z.object({
@@ -214,5 +221,6 @@ module.exports = {
   generateTestSchema,
   submitSkillTestSchema,
   launchProctoredTestSchema,
+  validateSkillSchema,
   saveIntroVideoSchema
 };

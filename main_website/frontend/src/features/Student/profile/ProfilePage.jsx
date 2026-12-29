@@ -185,6 +185,7 @@ export default function ProfilePage({ data, user, token, focus, generalDone, vid
           skills={data.skills}
           techSkills={techSkills}
           proctorEnabled={proctorEnabled}
+          token={token}
           lockedUntil={data.skillsLockedUntil || null}
           changeDays={data.skillChangeDays || 0}
           onClose={close}

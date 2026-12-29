@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { BadgeCheck, Plus } from 'lucide-react';
-import { ALL_SKILLS } from '../../../../constants';
+import { apiFetch } from '../../../../services/apiClient';
+import { analyzeSkillSearch, classifySkill, isKnownSkillOrKeyword } from '../../../../utils/skillMatcher';
 import { LIMITS, cleanSkill, skillHasTest } from '../profileRules';
 import { BODY, DANGER_OUTLINE, INK, MUTED, PRIMARY } from '../profileTheme';
-import { Dialog, DialogFooter, Dropdown, ErrorBanner, Field } from '../ui';
+import { Dialog, DialogFooter, Dropdown, ErrorBanner, Field, Spinner } from '../ui';
 import { formatLongDate } from '../../../../utils/format';
 
 const RATING_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => ({ value, label: `${value}/10` }));
@@ -11,36 +12,126 @@ const RATING_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => ({ value, 
 const MAX_SKILLS = 60;
 
 /**
- * Manage skills: add from the skill list or type your own, self-rate skills that
- * have no test (1–10), remove skills. Tested skills show their score; only a
- * passed test raises it (the server enforces this too).
- * Skills can change once every `changeDays` (server: SKILL_CHANGE_DAYS); `lockedUntil` is when
- * they open again (null = they can change now). The server refuses an early change anyway.
+ * Manage skills: search from catalog (with typo & alias detection), validate unlisted skills,
+ * self-rate soft skills (1-10), or add testable skills starting at 1/10 until verified by test.
  */
-export default function SkillsDialog({ skills, techSkills, proctorEnabled = false, lockedUntil = null, changeDays = 0, onSave, onClose }) {
+export default function SkillsDialog({
+  skills,
+  techSkills,
+  proctorEnabled = false,
+  token = '',
+  lockedUntil = null,
+  changeDays = 0,
+  onSave,
+  onClose
+}) {
   const [list, setList] = useState(() => (skills || []).map((skill) => ({ ...skill })));
   const [query, setQuery] = useState('');
   const [note, setNote] = useState('');
+  const [serverSuggestions, setServerSuggestions] = useState([]);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const has = (name) => list.some((skill) => skill.name.toLowerCase() === name.toLowerCase());
+  const has = (name) => list.some((skill) => skill.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const analysis = analyzeSkillSearch(query, list.map((s) => s.name));
 
-  const add = (raw) => {
-    const name = cleanSkill(raw).trim();
+  const appendSkill = (canonicalName, category = null) => {
+    const clean = String(canonicalName || '').trim();
+    if (!clean) return;
+    if (has(clean)) {
+      setNote(`${clean} is already added.`);
+      return;
+    }
+    if (list.length >= MAX_SKILLS) {
+      setNote(`You can add up to ${MAX_SKILLS} skills.`);
+      return;
+    }
+    const categoryHint = category || classifySkill(clean, null, techSkills);
+    const skillType = categoryHint;
     setQuery('');
-    if (!name) return;
-    if (!/\p{L}/u.test(name)) return setNote('Enter a valid skill.');
-    if (has(name)) return setNote(`${name} is already added.`);
-    if (list.length >= MAX_SKILLS) return setNote(`You can add up to ${MAX_SKILLS} skills.`);
-    const known = ALL_SKILLS.find((item) => item.skill.toLowerCase() === name.toLowerCase());
     setNote('');
-    setList((prev) => [...prev, { name: known ? known.skill : name, rating: 1 }]);
+    setServerSuggestions([]);
+    setList((prev) => [...prev, { name: clean, rating: 1, skillType }]);
   };
 
-  const text = query.trim().toLowerCase();
-  const matches = text ? ALL_SKILLS.filter((item) => item.skill.toLowerCase().includes(text) && !has(item.skill)).slice(0, 8) : [];
-  const exact = ALL_SKILLS.some((item) => item.skill.toLowerCase() === text);
+  const add = async (raw, { trusted = false } = {}) => {
+    const name = cleanSkill(raw).trim();
+    if (!name || checking || busy) return;
+    if (has(name)) {
+      setNote(`${name} is already added.`);
+      return;
+    }
+    if (list.length >= MAX_SKILLS) {
+      setNote(`You can add up to ${MAX_SKILLS} skills.`);
+      return;
+    }
+
+    const resAnalysis = analyzeSkillSearch(name, list.map((s) => s.name));
+    if (resAnalysis.isJunk) {
+      setNote('Enter a real skill name (for example Java, SQL, Excel, or Communication).');
+      return;
+    }
+
+    // Known skill / alias -> add canonical name immediately
+    if (trusted || resAnalysis.exactMatch) {
+      const target = resAnalysis.exactMatch?.skill || name;
+      const cat = resAnalysis.exactMatch?.category || classifySkill(target);
+      appendSkill(target, cat);
+      return;
+    }
+
+    // Known technical or non-technical keyword (e.g. "B2B Cold Calling", "Rust Backend") without hitting AI
+    if (isKnownSkillOrKeyword(name)) {
+      appendSkill(name, classifySkill(name));
+      return;
+    }
+
+    // Close typo match (e.g. "Jaha" -> "Java") -> guide candidate instead of saving typo
+    if (resAnalysis.didYouMean) {
+      setNote(`“${name}” looks like a typo for “${resAnalysis.didYouMean}”. Pick a matching skill below.`);
+      return;
+    }
+
+    // Unlisted skill: verify against backend catalog / AI before adding
+    if (token) {
+      setChecking(true);
+      setNote('');
+      setServerSuggestions([]);
+      try {
+        const res = await apiFetch('/student/skills/validate', {
+          method: 'POST',
+          token,
+          json: { skillName: name }
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) {
+          if (!data.valid) {
+            setNote(data.reason || `“${name}” does not look like a recognized skill.`);
+            setServerSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []);
+            setChecking(false);
+            return;
+          }
+          setChecking(false);
+          appendSkill(data.normalized || name, data.category || null);
+          return;
+        }
+        if (res.status !== 404) {
+          setNote(data?.error || 'Could not verify that skill name. Pick from suggestions or try again.');
+          setChecking(false);
+          return;
+        }
+      } catch {
+        setNote('Could not verify custom skill right now. Check spelling or pick a suggestion.');
+        setChecking(false);
+        return;
+      } finally {
+        setChecking(false);
+      }
+    }
+
+    appendSkill(name);
+  };
 
   const save = async () => {
     setBusy(true);
@@ -52,14 +143,23 @@ export default function SkillsDialog({ skills, techSkills, proctorEnabled = fals
     }
   };
 
+  const combinedSuggestions = serverSuggestions.length > 0
+    ? serverSuggestions
+        .filter((s) => !has(s))
+        .map((s) => {
+          const cat = classifySkill(s);
+          return { skill: s, type: cat === 'technical' ? 'technical' : 'non-technical', category: cat };
+        })
+    : analysis.matches;
+
   return (
     <Dialog
       title="Your skills"
-      subtitle={`Skills with a test start at 1 and go up only when you pass it. Skills without a test can be self-rated from 1 to 10.${changeDays > 0 ? ` You can change your skills once every ${changeDays} days; taking a test doesn’t count.` : ''}`}
+      subtitle={`Technical skills (like Java, React, SQL) start at 1/10 and go up when you pass the test. Non-technical & soft skills (like Sales & Marketing, Communication) can be self-rated from 1 to 10.${changeDays > 0 ? ` You can change your skills once every ${changeDays} days; taking a test doesn’t count.` : ''}`}
       onClose={onClose}
-      busy={busy}
+      busy={busy || checking}
       width="max-w-[680px]"
-      footer={<DialogFooter busy={busy} saveLabel="Save skills" onCancel={onClose} onSave={save} disabled={Boolean(lockedUntil)} />}
+      footer={<DialogFooter busy={busy} saveLabel="Save skills" onCancel={onClose} onSave={save} disabled={Boolean(lockedUntil) || checking} />}
     >
       {lockedUntil && (
         <p role="status" className="m-0 rounded-[12px] bg-[#FFF3E0] px-4 py-3 font-semibold text-[#8A3F06]">
@@ -67,45 +167,56 @@ export default function SkillsDialog({ skills, techSkills, proctorEnabled = fals
         </p>
       )}
       <ErrorBanner message={error} />
-      <Field id="skill-search" label="Add a skill" error={note} hint="Search the list or type your own and press Enter.">
+      <Field id="skill-search" label="Add a skill" error={note} hint="Search skills or type a valid skill name (typos are flagged automatically).">
         <div className="flex gap-2">
           <input
             id="skill-search"
             data-autofocus
             value={query}
             maxLength={LIMITS.skill}
+            disabled={checking || busy}
             onChange={(event) => {
               setNote('');
+              setServerSuggestions([]);
               setQuery(cleanSkill(event.target.value));
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault();
-                add(matches.length === 1 ? matches[0].skill : query);
+                if (analysis.exactMatch) {
+                  void add(analysis.exactMatch.skill, { trusted: true });
+                } else {
+                  void add(query);
+                }
               }
             }}
-            placeholder="e.g. SQL, Excel, Communication"
+            placeholder="e.g. Java, SQL, Excel, Communication"
             aria-describedby={note ? 'skill-search-error' : 'skill-search-hint'}
-            className="h-11 w-full min-w-0 rounded-[10px] border border-[#C9D1E3] bg-white px-3.5 text-[15px] text-[#0E1B3D] placeholder:text-[#6B7591] hover:border-[#9AA6C8] focus:border-[#0167F6] focus:outline-none focus:ring-[3px] focus:ring-[#0167F6]/15"
+            className="h-11 w-full min-w-0 rounded-[10px] border border-[#C9D1E3] bg-white px-3.5 text-[15px] text-[#0E1B3D] placeholder:text-[#6B7591] hover:border-[#9AA6C8] focus:border-[#0167F6] focus:outline-none focus:ring-[3px] focus:ring-[#0167F6]/15 disabled:bg-[#F4F6FE]"
           />
-          <button type="button" onClick={() => add(query)} disabled={!query.trim()} className={`${PRIMARY} h-11 shrink-0 px-4`}>
-            <Plus aria-hidden="true" className="size-4" /> Add
+          <button type="button" onClick={() => void add(query)} disabled={!query.trim() || checking || busy} className={`${PRIMARY} h-11 shrink-0 px-4`}>
+            {checking ? <Spinner className="size-4 text-white" /> : <Plus aria-hidden="true" className="size-4" />}
+            {checking ? 'Checking…' : 'Add'}
           </button>
         </div>
       </Field>
-      {(matches.length > 0 || (text && !exact)) && (
+      {combinedSuggestions.length > 0 && (
         <div className="-mt-2 flex flex-wrap items-center gap-1.5">
-          {matches.map((item) => (
-            <button key={item.skill} type="button" onClick={() => add(item.skill)} className="h-8 rounded-full border border-[#C9D1E3] bg-white px-3 text-[13px] font-semibold text-[#1B2B55] hover:border-[#0167F6] hover:text-[#0167F6]">
+          {analysis.didYouMean || serverSuggestions.length > 0 ? (
+            <span className={`mr-1 text-[12.5px] font-semibold ${MUTED}`}>Did you mean:</span>
+          ) : null}
+          {combinedSuggestions.map((item) => (
+            <button
+              key={item.skill}
+              type="button"
+              onClick={() => void add(item.skill, { trusted: true })}
+              className="h-8 rounded-full border border-[#C9D1E3] bg-white px-3 text-[13px] font-semibold text-[#1B2B55] hover:border-[#0167F6] hover:text-[#0167F6]"
+            >
               + {item.skill}
-              {item.type !== 'technical' && <span className={`ml-1 font-medium ${MUTED}`}>· soft</span>}
+              {item.category === 'soft' && <span className={`ml-1 font-medium ${MUTED}`}>· soft skill</span>}
+              {item.category === 'domain' && <span className={`ml-1 font-medium ${MUTED}`}>· non-technical</span>}
             </button>
           ))}
-          {text && !exact && (
-            <button type="button" onClick={() => add(query)} className="h-8 rounded-full border border-dashed border-[#7B3FD0] bg-[#FBF8FF] px-3 text-[13px] font-semibold text-[#5B2AA6]">
-              + Add “{query.trim()}” as your own
-            </button>
-          )}
         </div>
       )}
 
@@ -114,14 +225,23 @@ export default function SkillsDialog({ skills, techSkills, proctorEnabled = fals
       ) : (
         <ul className="m-0 flex list-none flex-col divide-y divide-[#EEF0F6] rounded-[12px] border border-[#E1E5F2] p-0">
           {list.map((skill) => {
-            const tested = skillHasTest(skill.name, techSkills, proctorEnabled);
+            const category = classifySkill(skill.name, skill, techSkills);
+            const tested = skillHasTest(skill.name, techSkills, proctorEnabled, skill);
             const verified = Number(skill.verifiedRating) > 0;
-            const soft = ALL_SKILLS.find((item) => item.skill.toLowerCase() === skill.name.toLowerCase())?.type === 'non-technical';
             return (
               <li key={skill.name} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
                 <span className={`min-w-0 flex-1 font-semibold ${INK}`}>
                   {skill.name}
-                  {soft && <span className={`ml-1.5 text-[13px] font-medium ${MUTED}`}>soft skill</span>}
+                  {category === 'soft' && (
+                    <span className="ml-2 inline-flex items-center rounded-full bg-[#F1F4FA] px-2 py-0.5 text-[11.5px] font-semibold text-[#475373]">
+                      Soft skill
+                    </span>
+                  )}
+                  {category === 'domain' && !tested && (
+                    <span className="ml-2 inline-flex items-center rounded-full bg-[#F1F4FA] px-2 py-0.5 text-[11.5px] font-semibold text-[#475373]">
+                      Non-technical
+                    </span>
+                  )}
                 </span>
                 {tested ? (
                   <span className="flex items-center gap-2">

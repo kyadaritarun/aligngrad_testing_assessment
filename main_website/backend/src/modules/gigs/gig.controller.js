@@ -184,7 +184,7 @@ exports.getGigs = async (req, res) => {
       where: { status: 'OPEN' },
       include: { applicants: { select: { candidateId: true } } }
     });
-    const companies = await companiesFor(gigs);
+    const [companies] = await Promise.all([companiesFor(gigs), quizSkills()]);
     const list = await Promise.all(gigs.map(async gig => {
       const applicants = gig.applicants || [];
       const statuses = await buildGigRequirementStatuses(gig, profile);

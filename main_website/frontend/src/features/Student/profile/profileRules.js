@@ -5,6 +5,7 @@
 import { hasSkillMcq } from '../../../constants';
 import { CANDIDATE_URL } from '../../../config';
 import { DATE_MAX, DATE_MIN, DOB_MIN, isDateInRange, toDateInputValue, todayInputValue } from '../../../utils/dateInput';
+import { classifySkill } from '../../../utils/skillMatcher';
 
 /** The address of a student's shareable profile (public page PublicProfilePage). */
 export const publicProfileUrl = (username) => `${CANDIDATE_URL || window.location.origin}/u/${encodeURIComponent(username)}`;
@@ -402,11 +403,15 @@ export const lines = (text) => String(text || '').split('\n').map((line) => line
 
 export const errorCount = (errors) => Object.values(errors).filter(Boolean).length;
 
-/** True when the skill has a bank test or Proctor Assessment is enabled, so its score comes only from a test. */
-export function skillHasTest(name, techSkills, proctorEnabled = false) {
+/** True when the skill requires an exam (strictly Technical or active quiz-backed, never self-rated soft/non-technical). */
+export function skillHasTest(name, techSkills, proctorEnabled = false, skillRecord = null) {
   const key = String(name || '').trim().toLowerCase();
   if (!key) return false;
   const info = (techSkills || []).find((item) => item.name?.trim().toLowerCase() === key);
+  const category = classifySkill(name, skillRecord, techSkills);
+  if (category !== 'technical') {
+    return Boolean(info?.hasQuiz || Number(skillRecord?.verifiedRating) > 0);
+  }
   if (proctorEnabled && info?.canTestNow !== false) return true;
   return hasSkillMcq(name) || Boolean(info?.hasQuiz || info?.canTestNow);
 }

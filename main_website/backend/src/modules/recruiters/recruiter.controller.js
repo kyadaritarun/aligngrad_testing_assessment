@@ -496,15 +496,25 @@ exports.getCompanyJobs = async (req, res) => {
     });
     const quizSkills = await getQuizSkills(); // for each applicant's profile badges
 
-    const jobsWithApps = await Promise.all(jobs.map(async job => {
-      const applications = await prisma.application.findMany({
-        where: { jobId: job.id }
-      });
+    const jobIds = jobs.map((job) => job.id).filter(Boolean);
+    const allApplications = jobIds.length > 0
+      ? await prisma.application.findMany({ where: { jobId: { in: jobIds } } })
+      : [];
+    const studentIds = [...new Set(allApplications.map((app) => app.studentId).filter(Boolean))];
+    const studentProfiles = studentIds.length > 0
+      ? await prisma.profile.findMany({ where: { id: { in: studentIds } } })
+      : [];
+    const profileById = new Map(studentProfiles.map((profile) => [profile.id, profile]));
+    const appsByJobId = new Map();
+    for (const app of allApplications) {
+      if (!appsByJobId.has(app.jobId)) appsByJobId.set(app.jobId, []);
+      appsByJobId.get(app.jobId).push(app);
+    }
 
-      const populatedApps = await Promise.all(applications.map(async app => {
-        const studentProfile = await prisma.profile.findUnique({
-          where: { id: app.studentId }
-        });
+    const jobsWithApps = jobs.map((job) => {
+      const applications = appsByJobId.get(job.id) || [];
+      const populatedApps = applications.map((app) => {
+        const studentProfile = profileById.get(app.studentId) || null;
         let studentWithRankedProjects = studentProfile;
         if (studentProfile && Array.isArray(studentProfile.projects) && studentProfile.projects.length > 0) {
           studentWithRankedProjects = {
@@ -519,13 +529,13 @@ exports.getCompanyJobs = async (req, res) => {
             ? { ...hideResumeLink(maskCandidateContact(studentWithRankedProjects)), badges: profileBadges(studentWithRankedProjects, quizSkills) }
             : studentWithRankedProjects
         };
-      }));
+      });
 
       return {
         ...job,
         applications: populatedApps
       };
-    }));
+    });
 
     // "Hired on AlignGrad" for each applicant, in one query for the whole list.
     const hired = await hiredProfileIds(prisma, jobsWithApps.flatMap((job) => job.applications.map((app) => app.student?.id)));
@@ -552,6 +562,9 @@ exports.getCompanyJobs = async (req, res) => {
     res.json(jobsWithApps);
   } catch (err) {
     console.error(err);
+    if (err?.code === 'P2037' || err?.code === 'P1001') {
+      return res.status(503).json({ error: 'Database connections are busy right now. Please try again in a moment.' });
+    }
     res.status(500).json({ error: 'Server error fetching company jobs' });
   }
 };
