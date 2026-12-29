@@ -63,12 +63,12 @@ export function skillGaps(jobs, skills, limit = 4) {
     .slice(0, limit);
 }
 
-/** "Meets the bar on 5 jobs", "2 jobs need 8", "Not asked for in open jobs". */
+/** "Meets 5 jobs", "2 jobs need 8+", "Not in open jobs". */
 export function jobsLine(skillName, score, jobs) {
   const bars = jobs.map((job) => (job.requirements || []).find((req) => key(req.skillName) === key(skillName))).filter(Boolean);
-  if (bars.length === 0) return 'Not asked for in open jobs';
+  if (bars.length === 0) return 'Not in open jobs';
   const above = bars.filter((bar) => Number(bar.minRating) > score);
-  if (above.length === 0) return `Meets the bar on ${bars.length} job${bars.length === 1 ? '' : 's'}`;
+  if (above.length === 0) return `Meets ${bars.length} job${bars.length === 1 ? '' : 's'}`;
   const need = Math.min(...above.map((bar) => Number(bar.minRating)));
   return `${above.length} job${above.length === 1 ? ' needs' : 's need'} ${need}${above.length > 1 ? '+' : ''}`;
 }

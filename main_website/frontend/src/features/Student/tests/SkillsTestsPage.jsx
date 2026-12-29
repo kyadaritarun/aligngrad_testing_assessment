@@ -226,7 +226,7 @@ export default function SkillsTestsPage({
 
   return (
     <div className={PAGE}>
-      <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-[1340px] flex-col gap-6">
         <header className="flex flex-col gap-1">
           <h1 className="m-0 text-[28px] leading-tight">
             <span className={`${HEADING_FONT} font-bold ${INK}`}>Skills &amp; tests</span>
@@ -273,8 +273,8 @@ export default function SkillsTestsPage({
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-start gap-6">
-          <div className="flex min-w-0 flex-[999_1_600px] flex-col gap-6">
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_316px]">
+          <div className="flex min-w-0 flex-col gap-6">
             {gaps.length > 0 && (
               <section aria-labelledby="raise" className="flex flex-col gap-3">
                 <SectionTitle id="raise">Raise these to unlock jobs</SectionTitle>
@@ -309,18 +309,31 @@ export default function SkillsTestsPage({
             )}
 
             <section aria-labelledby="tested" className={`${CARD} overflow-hidden`}>
-              <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 pt-[18px]">
-                <h2 id="tested" className="m-0 text-[16px]">
-                  <span className={`${HEADING_FONT} font-bold ${INK}`}>Skills with a test</span>
-                </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF0F6] px-6 py-4">
+                <div className="flex flex-col gap-0.5">
+                  <h2 id="tested" className="m-0 text-[16px]">
+                    <span className={`${HEADING_FONT} font-bold ${INK}`}>Skills with a test</span>
+                  </h2>
+                  {testable.length > 0 && (
+                    <span className={`text-[13px] ${MUTED}`}>
+                      {counts.verified} of {counts.all} verified · 70% (7/10) or higher to verify
+                    </span>
+                  )}
+                </div>
                 {testable.length > 0 && (
-                  <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+                  <div role="group" aria-label="Show" className="inline-flex flex-wrap gap-1 rounded-[12px] border border-[#E1E5F2] bg-[#F8FAFF] p-1">
                     {FILTERS.map((item) => {
                       const on = filter === item.id;
                       return (
-                        <button key={item.id} type="button" aria-pressed={on} onClick={() => setFilter(item.id)} className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13.5px] font-semibold ${on ? 'border-transparent bg-[linear-gradient(135deg,#0E1B3D_0%,#1E3A8A_60%,#5B3FD0_100%)] text-white' : 'border-[#C9D1E3] bg-white text-[#1B2B55] hover:border-[#6378F9]'}`}>
+                        <button
+                          key={item.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => setFilter(item.id)}
+                          className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[13px] font-semibold transition-all ${on ? 'bg-white text-[#0E1B3D] shadow-[0_1px_3px_rgba(14,27,61,0.12)]' : 'text-[#475373] hover:text-[#0E1B3D]'}`}
+                        >
                           {item.label}
-                          <span className={`rounded-full px-1.5 text-[11.5px] font-bold ${on ? 'bg-white/20' : 'bg-[#E8EEFF] text-[#0B3FA8]'}`}>{counts[item.id]}</span>
+                          <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none tabular-nums ${on ? 'bg-[#E8EEFF] text-[#0167F6]' : 'bg-[#EEF1F8] text-[#475373]'}`}>{counts[item.id]}</span>
                         </button>
                       );
                     })}
@@ -328,72 +341,177 @@ export default function SkillsTestsPage({
                 )}
               </div>
               {loading && (techSkills.length === 0 || proctorEnabled === null) ? (
-                <div className={`flex items-center gap-2.5 border-t border-[#EEF0F6] px-5 py-6 ${BODY}`} role="status">
+                <div className={`flex items-center gap-2.5 px-6 py-6 ${BODY}`} role="status">
                   <Spinner className="size-5 text-[#0167F6]" /> Loading your skills…
                 </div>
               ) : techSkillsError && testable.length === 0 ? (
-                <div className="border-t border-[#EEF0F6] p-5">
+                <div className="p-6">
                   <ErrorBanner message={techSkillsError} onRetry={onRetryTechSkills} />
                 </div>
               ) : testable.length === 0 ? (
-                <p className={`m-0 border-t border-[#EEF0F6] px-5 py-5 ${BODY}`}>
+                <p className={`m-0 px-6 py-6 ${BODY}`}>
                   {skills.length === 0
                     ? 'No skills added in your profile yet. Add skills on Your Profile or pick one under “Test a new skill”.'
                     : 'None of your skills has a test yet. Pick one under “Test a new skill”.'}
                 </p>
               ) : rows.length === 0 ? (
-                <p className={`m-0 border-t border-[#EEF0F6] px-5 py-5 ${BODY}`}>No skills here.</p>
+                <p className={`m-0 px-6 py-6 ${BODY}`}>No skills match this filter.</p>
               ) : (
                 <>
-                  <div aria-hidden="true" className={`hidden grid-cols-[1.1fr_2.1fr_0.8fr_1.5fr_1fr] gap-3 border-t border-[#EEF0F6] px-5 py-2.5 text-[12px] font-bold uppercase tracking-[0.05em] md:grid ${MUTED}`}>
-                    <span>Skill</span>
-                    <span>Score</span>
-                    <span>Tested</span>
-                    <span>Jobs</span>
-                    <span />
-                  </div>
-                  <ul className="m-0 list-none p-0">
-                    {rows.map((skill) => {
-                      const score = scoreOf(skill);
-                      const savedPct = savedPercentOf(skill);
-                      const wasTested = tested.includes(skill);
-                      return (
-                        <li key={skill.name} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 border-t border-[#EEF0F6] px-5 py-3.5 md:grid-cols-[1.1fr_2.1fr_0.8fr_1.5fr_1fr]">
-                          <span className={`flex min-w-0 items-center gap-1.5 text-[15px] font-semibold ${INK}`}>
-                            <span className="truncate">{skill.name}</span>
-                            {skill.verifiedRating > 0 && <BadgeCheck aria-label="Verified" className="size-4 shrink-0 text-[#0167F6]" />}
-                          </span>
-                          <span className="order-last col-span-2 flex items-center gap-2.5 md:order-none md:col-span-1">
-                            {wasTested ? (
-                              <>
-                                <Bar score={score} tone={skill.verifiedRating > 0 ? undefined : 'bg-[#E0782F]'} label={`${skill.name} ${score} out of 10${savedPct !== null ? `, ${savedPct} percent` : ''}`} className="flex-1" />
-                                <strong className={`shrink-0 tabular-nums ${INK}`}>{score}/10</strong>
-                                {savedPct !== null && (
-                                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-bold tabular-nums ${skill.verifiedRating > 0 ? 'bg-[#E3F5EE] text-[#0B5E41]' : 'bg-[#FFF3E0] text-[#8A3F06]'}`}>
-                                    {savedPct}%
+                  {/* Desktop semantic table */}
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className={`border-b border-[#E6EAF5] bg-[#F8FAFF] text-[11.5px] font-bold uppercase tracking-[0.06em] ${MUTED}`}>
+                          <th scope="col" className="py-3 pl-6 pr-3">Skill</th>
+                          <th scope="col" className="px-3 py-3">Score</th>
+                          <th scope="col" className="px-3 py-3 whitespace-nowrap">Tested</th>
+                          <th scope="col" className="px-3 py-3 whitespace-nowrap">Jobs</th>
+                          <th scope="col" className="px-3 py-3 text-center whitespace-nowrap">Result</th>
+                          <th scope="col" className="py-3 pl-3 pr-6 text-right whitespace-nowrap">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#EEF0F6]">
+                        {rows.map((skill) => {
+                          const score = scoreOf(skill);
+                          const wasTested = tested.includes(skill);
+                          const isVerified = skill.verifiedRating > 0;
+                          const jobStatus = jobsLine(skill.name, wasTested ? score : 0, jobs);
+                          const hasNeed = jobStatus.includes('need');
+                          const meetsBar = jobStatus.startsWith('Meets');
+                          const actionBtnClass =
+                            'inline-flex h-8 items-center justify-center whitespace-nowrap rounded-[8px] border px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6] ' +
+                            (skill?.tries?.state === 'learnMore' || skill?.tries?.state === 'needsVideo'
+                              ? 'border-[#E1E5F2] bg-[#F8FAFF] text-[#475373] hover:border-[#C9D1E3] hover:text-[#0E1B3D]'
+                              : wasTested
+                                ? 'border-[#C9D1E3] bg-white text-[#1B2B55] hover:border-[#0167F6] hover:bg-[#F4F6FE] hover:text-[#0167F6]'
+                                : 'border-[#BFD5FF] bg-[#F4F8FF] text-[#0167F6] hover:border-[#0167F6] hover:bg-[#0167F6] hover:text-white');
+                          return (
+                            <tr key={skill.name} className="transition-colors hover:bg-[#FAFBFD]">
+                              <td className="py-3.5 pl-6 pr-3 align-middle">
+                                <div className="flex items-center gap-2">
+                                  <span className={`text-[14.5px] font-semibold leading-snug ${INK}`}>{skill.name}</span>
+                                  {isVerified && (
+                                    <BadgeCheck aria-label="Verified" className="size-4 shrink-0 text-[#0167F6]" />
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-3 py-3.5 align-middle">
+                                {wasTested ? (
+                                  <div className="flex items-center gap-2.5">
+                                    <Bar
+                                      score={score}
+                                      tone={isVerified ? undefined : 'bg-[#E0782F]'}
+                                      label={`${skill.name} ${score} out of 10`}
+                                      className="w-24 shrink-0 lg:w-28"
+                                    />
+                                    <strong className={`shrink-0 text-[14px] font-bold tabular-nums ${INK}`}>{score}/10</strong>
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center rounded-full bg-[#F1F4FA] px-2.5 py-0.5 text-[12px] font-medium text-[#64748B]">
+                                    Not tested
                                   </span>
                                 )}
+                              </td>
+                              <td className={`px-3 py-3.5 align-middle text-[13.5px] tabular-nums whitespace-nowrap ${skill.testedAt ? MUTED : 'text-[#94A3B8]'}`}>
+                                {skill.testedAt ? formatShortDate(skill.testedAt) : '—'}
+                              </td>
+                              <td className="px-3 py-3.5 align-middle whitespace-nowrap">
+                                <span
+                                  className={`text-[13.5px] font-medium ${
+                                    meetsBar
+                                      ? 'text-[#0B5E41]'
+                                      : hasNeed
+                                        ? 'text-[#1B2B55]'
+                                        : 'text-[#64748B]'
+                                  }`}
+                                >
+                                  {jobStatus}
+                                </span>
+                              </td>
+                              <td className="px-3 py-3.5 text-center align-middle whitespace-nowrap">
+                                {skill.lastLaunchId ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setResultLaunchId(skill.lastLaunchId)}
+                                    className="inline-flex h-8 items-center justify-center whitespace-nowrap rounded-[8px] border border-[#D5DEFF] bg-[#F4F6FE] px-3 text-[13px] font-semibold text-[#0B3FA8] transition-colors hover:border-[#0167F6] hover:bg-[#E8EEFF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0167F6]"
+                                  >
+                                    View result
+                                  </button>
+                                ) : (
+                                  <span className="text-[13.5px] text-[#CBD5E1]">—</span>
+                                )}
+                              </td>
+                              <td className="py-3.5 pl-3 pr-6 text-right align-middle whitespace-nowrap">
+                                <TestButton
+                                  short
+                                  name={skill.name}
+                                  info={skill}
+                                  onTest={() => open(skill.name)}
+                                  goToTab={goToTab}
+                                  label={skill.retakeAt ? `${skill.name} test opens again on ${formatShortDate(skill.retakeAt)}` : `${wasTested ? 'Retake' : 'Take'} ${skill.name} test`}
+                                  className={actionBtnClass}
+                                >
+                                  {skill.retakeAt ? `Retake ${formatShortDate(skill.retakeAt)}` : wasTested ? 'Retake' : 'Take test'}
+                                </TestButton>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile stacked cards */}
+                  <ul className="m-0 list-none divide-y divide-[#EEF0F6] p-0 md:hidden">
+                    {rows.map((skill) => {
+                      const score = scoreOf(skill);
+                      const wasTested = tested.includes(skill);
+                      const isVerified = skill.verifiedRating > 0;
+                      return (
+                        <li key={skill.name} className="flex flex-col gap-2.5 px-4 py-3.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`flex min-w-0 items-center gap-1.5 text-[15px] font-semibold ${INK}`}>
+                              <span className="truncate">{skill.name}</span>
+                              {isVerified && <BadgeCheck aria-label="Verified" className="size-4 shrink-0 text-[#0167F6]" />}
+                            </span>
+                            <span className={`text-[12.5px] ${MUTED}`}>{skill.testedAt ? formatShortDate(skill.testedAt) : ''}</span>
+                          </div>
+                          <div className="flex items-center gap-2.5">
+                            {wasTested ? (
+                              <>
+                                <Bar score={score} tone={isVerified ? undefined : 'bg-[#E0782F]'} label={`${skill.name} ${score} out of 10`} className="flex-1" />
+                                <strong className={`shrink-0 tabular-nums ${INK}`}>{score}/10</strong>
                               </>
                             ) : (
-                              <span className={MUTED}>Not tested yet</span>
+                              <span className="inline-flex items-center rounded-full bg-[#F1F4FA] px-2.5 py-0.5 text-[12px] font-medium text-[#64748B]">Not tested</span>
                             )}
-                          </span>
-                          <span className={`hidden md:block ${MUTED}`}>{skill.testedAt ? formatShortDate(skill.testedAt) : '—'}</span>
-                          <span className={`order-last col-span-2 text-[14px] md:order-none md:col-span-1 md:text-[15px] ${BODY}`}>{jobsLine(skill.name, wasTested ? score : 0, jobs)}</span>
-                          <span className="flex items-center justify-end gap-3 justify-self-end">
-                            {skill.lastLaunchId ? (
-                              <button
-                                type="button"
-                                onClick={() => setResultLaunchId(skill.lastLaunchId)}
-                                className="text-[13.5px] font-semibold text-[#1B2B55] underline decoration-[#C9D1E3] underline-offset-4 hover:text-[#0167F6]"
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                            <span className={`text-[13.5px] ${MUTED}`}>{jobsLine(skill.name, wasTested ? score : 0, jobs)}</span>
+                            <div className="flex items-center gap-2">
+                              {skill.lastLaunchId && (
+                                <button
+                                  type="button"
+                                  onClick={() => setResultLaunchId(skill.lastLaunchId)}
+                                  className="inline-flex h-8 items-center rounded-[8px] border border-[#D5DEFF] bg-[#F4F6FE] px-2.5 text-[12.5px] font-semibold text-[#0B3FA8]"
+                                >
+                                  View result
+                                </button>
+                              )}
+                              <TestButton
+                                short
+                                name={skill.name}
+                                info={skill}
+                                onTest={() => open(skill.name)}
+                                goToTab={goToTab}
+                                label={skill.retakeAt ? `${skill.name} test opens again on ${formatShortDate(skill.retakeAt)}` : `${wasTested ? 'Retake' : 'Take'} ${skill.name} test`}
+                                className="inline-flex h-8 items-center rounded-[8px] border border-[#BFD5FF] bg-[#F4F8FF] px-3 text-[12.5px] font-semibold text-[#0167F6]"
                               >
-                                Result
-                              </button>
-                            ) : null}
-                            <TestButton short name={skill.name} info={skill} onTest={() => open(skill.name)} goToTab={goToTab} label={skill.retakeAt ? `${skill.name} test opens again on ${formatShortDate(skill.retakeAt)}` : `${wasTested ? 'Retake' : 'Take'} ${skill.name} test`} className={`${LINK} text-[15px]`}>
-                              {skill.retakeAt ? `Retake on ${formatShortDate(skill.retakeAt)}` : wasTested ? 'Retake' : 'Take test'}
-                            </TestButton>
-                          </span>
+                                {skill.retakeAt ? `Retake ${formatShortDate(skill.retakeAt)}` : wasTested ? 'Retake' : 'Take test'}
+                              </TestButton>
+                            </div>
+                          </div>
                         </li>
                       );
                     })}
@@ -436,7 +554,7 @@ export default function SkillsTestsPage({
             )}
           </div>
 
-          <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             <section aria-labelledby="new-test" className={`${CARD} flex flex-col gap-3 p-5`}>
               <h2 id="new-test" className="m-0 text-[16px]">
                 <span className={`${HEADING_FONT} font-bold ${INK}`}>Test a new skill</span>

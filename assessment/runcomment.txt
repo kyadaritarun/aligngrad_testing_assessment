@@ -14,8 +14,8 @@ npm run electron:build       # local unsigned .exe (.env)
 npm run electron:build:dev   # live/prod .exe (.env.dev — auto-signs if CSC_LINK is set in .env.dev)
 npm run electron:build:signed # live/prod signed .exe (.env.dev with forced code signing)
 
-# run this on ups 
-uvicorn app:app --host 127.0.0.1 --port 8009 --workers 4
+# run this on vps (uses the virtualenv created by the deployer in assessment/backend/.venv)
+./.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8009 --workers 4
 
 # Headless OCR (rapidocr + opencv-python-headless) works in any folder or fresh Linux VPS with:
 pip install -r requirements.txt
