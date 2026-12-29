@@ -678,7 +678,8 @@ exports.getTechnicalSkills = async (req, res) => {
         };
       });
 
-    res.json({ technicalSkills, proctorEnabled });
+    const questionCount = proctorEnabled ? env.PROCTOR_QUESTION_COUNT : 10;
+    res.json({ technicalSkills, proctorEnabled, questionCount });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error retrieving technical skills' });

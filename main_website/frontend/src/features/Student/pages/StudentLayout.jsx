@@ -121,6 +121,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
 
   const [techSkills, setTechSkills] = useState([]);
   const [proctorEnabled, setProctorEnabled] = useState(null);
+  const [proctorQuestionCount, setProctorQuestionCount] = useState(10);
   const [loadingTechSkills, setLoadingTechSkills] = useState(false);
   const [techSkillsError, setTechSkillsError] = useState('');
 
@@ -288,6 +289,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
       if (res.ok && data) {
         setTechSkills(data.technicalSkills || []);
         setProctorEnabled(Boolean(data.proctorEnabled));
+        if (Number(data.questionCount) > 0) setProctorQuestionCount(Number(data.questionCount));
         setTechSkillsError('');
       } else {
         setProctorEnabled(false);
@@ -835,6 +837,7 @@ export default function StudentLayout({ user, token, activeTab, setActiveTab, ta
                 profile={profileData}
                 techSkills={techSkills}
                 proctorEnabled={proctorEnabled}
+                questionCount={proctorQuestionCount}
                 techSkillsError={techSkillsError}
                 onRetryTechSkills={fetchTechnicalSkills}
                 loading={loadingTechSkills}

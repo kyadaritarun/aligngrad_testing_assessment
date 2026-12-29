@@ -218,6 +218,8 @@ test('getTechnicalSkills returns only technical skills (excluding soft & non-tec
     env.PROCTOR_APP_URL = 'https://assessment.adthentic.ai';
     env.PROCTOR_API_BASE_URL = 'https://assessmentbackend.adthentic.ai';
     env.INTERNAL_PROCTOR_API_KEY = 'test-proctor-key';
+    const savedCount = env.PROCTOR_QUESTION_COUNT;
+    env.PROCTOR_QUESTION_COUNT = 30;
 
     const user2 = await prisma.user.create({
       data: { name: 'Aarti Joshi', email: 'aarti@example.com', password: 'hash', role: 'STUDENT' }
@@ -242,11 +244,13 @@ test('getTechnicalSkills returns only technical skills (excluding soft & non-tec
     await studentController.getTechnicalSkills({ user: user2 }, res);
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.proctorEnabled, true);
+    assert.equal(res.body.questionCount, 30);
     assert.deepStrictEqual(
       res.body.technicalSkills.map((s) => s.name),
       ['Python', 'Flutter', 'DuckDB']
     );
     assert.ok(res.body.technicalSkills.every((s) => s.canTestNow === true));
+    env.PROCTOR_QUESTION_COUNT = savedCount;
   } finally {
     env.PROCTOR_APP_URL = savedUrl;
     env.PROCTOR_API_BASE_URL = savedApi;

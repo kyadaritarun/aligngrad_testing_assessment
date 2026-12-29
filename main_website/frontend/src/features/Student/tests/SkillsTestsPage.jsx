@@ -7,7 +7,7 @@ import { BODY, CARD, HEADING_FONT, INK, LINK, MUTED, PAGE, PRIMARY, SECONDARY } 
 import { ComboInput, Dropdown, ErrorBanner, Spinner } from '../profile/ui';
 import ProctoredResultView from './ProctoredResultView';
 import TestRunner from './TestRunner';
-import { PASS_MARK, SKILL_NAMES, formatShortDate, jobsLine, savedPercentOf, scoreOf, skillGaps, splitSkills, suggestedSkills, unlockFor } from './testsData';
+import { PASS_MARK, SKILL_NAMES, TEST_MINUTES, formatShortDate, jobsLine, savedPercentOf, scoreOf, skillGaps, splitSkills, suggestedSkills, unlockFor } from './testsData';
 
 const RATINGS = Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 const FILTERS = [
@@ -70,6 +70,7 @@ export default function SkillsTestsPage({
   profile,
   techSkills = [],
   proctorEnabled = null,
+  questionCount = 10,
   techSkillsError = '',
   onRetryTechSkills,
   loading,
@@ -192,6 +193,9 @@ export default function SkillsTestsPage({
   }, [proctorEnabled, focus, launchProctoredTest]);
 
   const skills = profile?.skills || [];
+  const totalQuestions = proctorEnabled && Number(questionCount) > 0 ? Number(questionCount) : 10;
+  const passQuestions = Math.ceil((totalQuestions * (PASS_MARK * 10)) / 100);
+  const exampleRight = Math.round((totalQuestions * 8) / 10);
   const { testable, selfRated } = splitSkills(skills, techSkills, Boolean(proctorEnabled));
   const gaps = skillGaps(jobs, skills);
   const suggestions = suggestedSkills(jobs, skills);
@@ -689,10 +693,14 @@ export default function SkillsTestsPage({
                 <span className={`${HEADING_FONT} font-bold ${INK}`}>How scores work</span>
               </h2>
               <ul className={`m-0 flex list-disc flex-col gap-1.5 pl-[18px] ${BODY}`}>
-                <li>10 multiple-choice questions per skill, some with code</li>
-                <li>Answer all 10 within 30 minutes to submit</li>
-                <li>8 right answers = a score of 8/10</li>
-                <li>{PASS_MARK} or more right marks the skill as verified</li>
+                <li>{totalQuestions} multiple-choice questions per skill, some with code</li>
+                <li>
+                  {proctorEnabled
+                    ? `Answer all ${totalQuestions} before submitting your proctored exam`
+                    : `Answer all ${totalQuestions} within ${TEST_MINUTES} minutes to submit`}
+                </li>
+                <li>{exampleRight} right out of {totalQuestions} = a score of 8/10</li>
+                <li>{passQuestions} or more right ({PASS_MARK * 10}% · {PASS_MARK}/10) marks the skill as verified</li>
                 <li>A retake replaces your old score</li>
                 <li>Each job sets the score it needs for every skill</li>
               </ul>
