@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { HYDERABAD_COLLEGES } from '../../../../constants/hyderabadColleges';
 import { DATE_MAX, DATE_MIN, dateBound, toDateInputValue } from '../../../../utils/dateInput';
 import {
   DEGREE_SUGGESTIONS,
@@ -161,16 +162,38 @@ export default function EducationDialog({ education, list, onSave, onRemove, onC
 
       {form.eduType && (
         <>
-          <Field id="edu-institute" label={level?.place || 'Institute'} required error={errors.institute}>
-            <TextInput
-              id="edu-institute"
-              value={form.institute}
-              onChange={set('institute')}
-              clean={(value) => cleanPlace(value, { digits: isSchool })}
-              maxLength={LIMITS.institute}
-              error={errors.institute}
-              placeholder={level?.placeholder}
-            />
+          <Field
+            id="edu-institute"
+            label={level?.place || 'Institute'}
+            required
+            error={errors.institute}
+            hint={!isSchool ? 'Pick a Hyderabad college from the list or type yours' : undefined}
+          >
+            {isSchool ? (
+              <TextInput
+                id="edu-institute"
+                value={form.institute}
+                onChange={set('institute')}
+                clean={(value) => cleanPlace(value, { digits: true })}
+                maxLength={LIMITS.institute}
+                error={errors.institute}
+                placeholder={level?.placeholder}
+              />
+            ) : (
+              <ComboInput
+                id="edu-institute"
+                value={form.institute}
+                onChange={set('institute')}
+                suggestions={HYDERABAD_COLLEGES}
+                maxResults={null}
+                showToggle
+                clean={(value) => cleanPlace(value, { digits: false })}
+                maxLength={LIMITS.institute}
+                error={errors.institute}
+                hint="institute"
+                placeholder={level?.placeholder}
+              />
+            )}
           </Field>
 
           {isSchool ? (

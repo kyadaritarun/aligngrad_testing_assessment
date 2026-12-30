@@ -246,26 +246,44 @@ export function Dropdown({ id, value, onChange, options, placeholder = 'Choose',
 
 /**
  * Text input with a themed suggestion list (free text still allowed), used where a
- * list of common answers helps: degrees, experience domains.
+ * list of common answers helps: colleges, degrees, experience domains.
  */
 // `onPick`, when given, receives a suggestion the user picks (instead of onChange).
-export function ComboInput({ id, value, onChange, onPick, suggestions, clean, error, hint, placeholder, maxLength }) {
+export function ComboInput({ id, value, onChange, onPick, suggestions, clean, error, hint, placeholder, maxLength, maxResults = 8, showToggle = false }) {
   const [open, setOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [active, setActive] = useState(-1);
   const [box, setBox] = useState(null);
   const inputRef = useRef(null);
+  const listRef = useRef(null);
+  const skipNextFocusRef = useRef(false);
   const listId = `${id}-list`;
   const text = String(value || '').trim().toLowerCase();
-  const matches = suggestions.filter((item) => item.toLowerCase().includes(text) && item.toLowerCase() !== text).slice(0, 8);
+  const exactIndex = text ? suggestions.findIndex((item) => item.toLowerCase() === text) : -1;
+  const filtered = showAll
+    ? suggestions
+    : suggestions.filter((item) => item.toLowerCase().includes(text) && (showToggle ? true : item.toLowerCase() !== text));
+  const matches = maxResults ? filtered.slice(0, maxResults) : filtered;
   const showList = open && matches.length > 0 && box;
   const wanted = listHeight(Math.max(1, matches.length));
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => {
+    setOpen(false);
+    setShowAll(false);
+  }, []);
 
   useFollow(open, inputRef, wanted, setBox, close);
 
-  const show = () => {
-    const placed = inputRef.current ? placeBelow(inputRef.current, listHeight(8)) : null;
+  useEffect(() => {
+    if (showList && active >= 0) {
+      listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [showList, active]);
+
+  const openMenu = (forceAll = false) => {
+    const placed = inputRef.current ? placeBelow(inputRef.current, listHeight(Math.max(1, maxResults || 8))) : null;
     if (placed) setBox(placed);
+    setShowAll(forceAll);
+    setActive(forceAll && exactIndex >= 0 ? exactIndex : -1);
     setOpen(true);
   };
 
@@ -273,7 +291,18 @@ export function ComboInput({ id, value, onChange, onPick, suggestions, clean, er
     if (onPick) onPick(item);
     else onChange(clean ? clean(item) : item);
     setOpen(false);
+    setShowAll(false);
     setActive(-1);
+  };
+
+  const toggleMenu = () => {
+    if (showList) {
+      close();
+      return;
+    }
+    skipNextFocusRef.current = true;
+    openMenu(true);
+    inputRef.current?.focus();
   };
 
   return (
@@ -294,15 +323,22 @@ export function ComboInput({ id, value, onChange, onPick, suggestions, clean, er
         autoComplete="off"
         onChange={(event) => {
           onChange(clean ? clean(event.target.value) : event.target.value);
-          if (!open) show();
+          setShowAll(false);
+          if (!open) openMenu(false);
           setActive(-1);
         }}
-        onFocus={show}
-        onBlur={() => setOpen(false)}
+        onFocus={() => {
+          if (skipNextFocusRef.current) {
+            skipNextFocusRef.current = false;
+            return;
+          }
+          openMenu(exactIndex >= 0);
+        }}
+        onBlur={close}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
-            if (!open) show();
+            if (!open) openMenu(exactIndex >= 0);
             setActive((index) => (event.key === 'ArrowDown' ? Math.min(matches.length - 1, index + 1) : Math.max(0, index - 1)));
           } else if (event.key === 'Enter' && showList && active >= 0) {
             event.preventDefault();
@@ -310,28 +346,53 @@ export function ComboInput({ id, value, onChange, onPick, suggestions, clean, er
           } else if (event.key === 'Escape' && showList) {
             event.preventDefault();
             event.stopPropagation();
-            setOpen(false);
+            close();
           }
         }}
-        className={fieldClass(error, 'h-11')}
+        className={fieldClass(error, `h-11 ${showToggle ? 'pr-9!' : ''}`)}
       />
+      {showToggle && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={showList ? 'Hide options' : 'Show all options'}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={toggleMenu}
+          className="absolute inset-y-0 right-0 flex w-9 cursor-pointer items-center justify-center rounded-r-[10px] text-[#475373] transition-colors hover:text-[#0E1B3D]"
+        >
+          <ChevronDown aria-hidden="true" className={`size-4 transition-transform ${showList ? 'rotate-180' : ''}`} />
+        </button>
+      )}
       {showList &&
         createPortal(
-          <ul id={listId} role="listbox" style={{ top: box.top, left: box.left, width: box.width, maxHeight: box.maxHeight }} className={LIST_LAYER}>
-            {matches.map((item, index) => (
-              <li
-                key={item}
-                id={`${listId}-${index}`}
-                role="option"
-                aria-selected={index === active}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setActive(index)}
-                onClick={() => pick(item)}
-                className={`cursor-pointer rounded-[8px] px-3 py-2.5 text-[14.5px] text-[#1B2B55] ${index === active ? 'bg-[#EEF2FF]' : ''}`}
-              >
-                {item}
-              </li>
-            ))}
+          <ul
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            style={{ top: box.top, left: box.left, width: box.width, maxHeight: box.maxHeight }}
+            onMouseDown={(event) => event.preventDefault()}
+            className={LIST_LAYER}
+          >
+            {matches.map((item, index) => {
+              const isSelected = text !== '' && item.toLowerCase() === text;
+              return (
+                <li
+                  key={item}
+                  id={`${listId}-${index}`}
+                  role="option"
+                  aria-selected={isSelected}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => pick(item)}
+                  className={`flex cursor-pointer items-center justify-between gap-2 rounded-[8px] px-3 py-2.5 text-[14.5px] ${
+                    index === active ? 'bg-[#EEF2FF]' : ''
+                  } ${isSelected ? 'font-semibold text-[#0B3FA8]' : 'text-[#1B2B55]'}`}
+                >
+                  <span>{item}</span>
+                  {isSelected && <Check aria-hidden="true" className="size-4 shrink-0 text-[#0167F6]" />}
+                </li>
+              );
+            })}
           </ul>,
           layerTarget()
         )}

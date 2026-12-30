@@ -29,7 +29,8 @@ export function useFollow(open, anchorRef, wanted, setBox, close) {
       if (box) setBox(box);
       else close();
     };
-    const onMove = () => {
+    const onMove = (event) => {
+      if (event?.type === 'scroll' && event.target?.getAttribute?.('role') === 'listbox') return;
       if (!frame) frame = requestAnimationFrame(update);
     };
     window.addEventListener('scroll', onMove, true);
