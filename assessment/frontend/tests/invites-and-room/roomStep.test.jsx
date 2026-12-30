@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canStartRoomScan } from "../../src/room-and-invites/RoomStep";
+import { canStartExamFromRoom, canStartRoomScan } from "../../src/room-and-invites/RoomStep";
 
 describe("Step 5 workspace scan prerequisite", () => {
   it("blocks starting or saving the 10s scan until phone/room camera is connected", () => {
@@ -49,5 +49,43 @@ describe("Step 5 workspace scan prerequisite", () => {
         scanDone: true,
       }),
     ).toBe(false);
+  });
+});
+
+describe("Step 5 exam start readiness", () => {
+  it("requires pre-shared entire screen before launching exam when screen share is enforced", () => {
+    expect(
+      canStartExamFromRoom({
+        roomReady: true,
+        scanDone: true,
+        hasScanBlob: true,
+        hasSession: true,
+        requireScreenShare: true,
+        screenShared: false,
+      }),
+    ).toBe(false);
+    expect(
+      canStartExamFromRoom({
+        roomReady: true,
+        scanDone: true,
+        hasScanBlob: true,
+        hasSession: true,
+        requireScreenShare: true,
+        screenShared: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("allows starting without screen share when not enforced (desktop/practice)", () => {
+    expect(
+      canStartExamFromRoom({
+        roomReady: true,
+        scanDone: true,
+        hasScanBlob: true,
+        hasSession: true,
+        requireScreenShare: false,
+        screenShared: false,
+      }),
+    ).toBe(true);
   });
 });

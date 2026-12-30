@@ -116,7 +116,7 @@ async function loadLandmarker() {
   }
 }
 
-export function useMonitor(active, profileId, mode, onBreak, fullscreenArmed) {
+export function useMonitor(active, profileId, mode, onBreak, fullscreenArmed, focusPaused = false) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const [stream, setStream] = useState(null);
@@ -124,6 +124,8 @@ export function useMonitor(active, profileId, mode, onBreak, fullscreenArmed) {
   const modeRef = useRef(mode);
   const breakRef = useRef(onBreak);
   const fullscreenRef = useRef(fullscreenArmed);
+  const focusPausedRef = useRef(focusPaused);
+  const examEnteredAtRef = useRef(0);
   const [metrics, setMetrics] = useState(INITIAL);
   const [frame, setFrame] = useState(null);
   const [events, setEvents] = useState([]);
@@ -132,6 +134,7 @@ export function useMonitor(active, profileId, mode, onBreak, fullscreenArmed) {
   modeRef.current = mode;
   breakRef.current = onBreak;
   fullscreenRef.current = fullscreenArmed;
+  focusPausedRef.current = focusPaused;
 
   const attach = useCallback((node) => {
     videoRef.current = node;
@@ -153,7 +156,12 @@ export function useMonitor(active, profileId, mode, onBreak, fullscreenArmed) {
   }, [profileId]);
 
   useEffect(() => {
-    if (mode === "exam") engineRef.current = new SignalEngine(profileById(profileId));
+    if (mode === "exam") {
+      engineRef.current = new SignalEngine(profileById(profileId));
+      examEnteredAtRef.current = performance.now();
+    } else {
+      examEnteredAtRef.current = 0;
+    }
   }, [mode, profileId]);
 
   useEffect(() => {
@@ -168,7 +176,7 @@ export function useMonitor(active, profileId, mode, onBreak, fullscreenArmed) {
     let landmarker = null;
     let objectDetector = null;
     let loadingObjectModel = false;
-    let focused = true;
+    let focused = typeof document.hasFocus === "function" ? document.hasFocus() : true;
     let lastLoud = 0;
     let lastOpen = 0;
     let lastBlink = performance.now();
@@ -364,11 +372,18 @@ export function useMonitor(active, profileId, mode, onBreak, fullscreenArmed) {
           }
           if (mouthRaw) lastOpen = now;
           const mouthOpen = cameraLive && now - lastOpen < 500;
+          if (visible && typeof document.hasFocus === "function" && document.hasFocus()) {
+            focused = true;
+          }
+          const focusSettling =
+            focusPausedRef.current ||
+            (modeRef.current === "exam" && visible && now - examEnteredAtRef.current < 800);
           const livenessStale = cameraLive && faceCount === 1 && now - lastBlink > 400;
           const examFocused =
-            focused &&
+            (focusSettling ||
+              (focused &&
             document.visibilityState === "visible" &&
-            (!fullscreenRef.current || document.fullscreenElement !== null);
+            (!fullscreenRef.current || document.fullscreenElement !== null)));
           const nextMetrics = {
             ready: true,
             error: "",

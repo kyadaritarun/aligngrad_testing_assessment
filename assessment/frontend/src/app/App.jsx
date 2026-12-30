@@ -162,6 +162,8 @@ function CandidateRoom() {
   const [idCheckShot, setIdCheckShot] = useState("");
   const [roomReady, setRoomReady] = useState(null);
   const [screenLost, setScreenLost] = useState(false);
+  const [screenShared, setScreenShared] = useState(false);
+  const [screenShareBusy, setScreenShareBusy] = useState(false);
   const [screenShareError, setScreenShareError] = useState("");
   const [roomLost, setRoomLost] = useState(false);
   const [roomShot, setRoomShot] = useState("");
@@ -232,6 +234,8 @@ function CandidateRoom() {
   const roomStreamRef = useRef(null);
   const roomVideoRef = useRef(null);
   const continueAfterIdRef = useRef(false);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
 
   const desktop = useMemo(() => desktopBridge(), []);
   const profile = profileById(profileId);
@@ -242,6 +246,7 @@ function CandidateRoom() {
     phase === "exam" ? "exam" : "check",
     onBreak,
     fullscreenArmed,
+    screenShareBusy,
   );
   const metricsRef = useRef(metrics);
   metricsRef.current = metrics;
@@ -282,6 +287,69 @@ function CandidateRoom() {
     });
     if (level !== "log") setNotice(message);
   }, [sendQueuedEvent]);
+
+  const attachScreenStream = useCallback((opened) => {
+    if (screenStreamRef.current && screenStreamRef.current !== opened) {
+      screenStreamRef.current.getTracks().forEach((track) => track.stop());
+    }
+    screenStreamRef.current = opened;
+    setScreenShared(true);
+    setScreenLost(false);
+    setScreenShareError("");
+    const track = opened.getVideoTracks()[0];
+    if (track) {
+      track.onended = () => {
+        if (screenStreamRef.current === opened) {
+          screenStreamRef.current = null;
+          setScreenShared(false);
+        }
+        if (phaseRef.current === "exam") {
+          setScreenLost(true);
+          postDesk("screen_share_off", "flag", "Share the exam screen to continue.", "Screen sharing stopped.");
+        }
+      };
+    }
+  }, [postDesk]);
+
+  const handlePreShareScreen = useCallback(async () => {
+    if (screenShareBusy) return false;
+    setScreenShareError("");
+    setScreenShareBusy(true);
+    try {
+      const opened = await openScreen();
+      attachScreenStream(opened);
+      setScreenShareNonce((value) => value + 1);
+      return true;
+    } catch (error) {
+      const msg = error instanceof Error && error.message ? error.message : ENTIRE_SCREEN_MESSAGE;
+      setScreenShareError(msg);
+      return false;
+    } finally {
+      setScreenShareBusy(false);
+    }
+  }, [screenShareBusy, attachScreenStream]);
+
+  const recoverExamScreenShare = useCallback(async () => {
+    if (screenShareBusy) return;
+    setScreenShareError("");
+    setScreenShareBusy(true);
+    try {
+      const opened = await openScreen();
+      attachScreenStream(opened);
+      setScreenShareNonce((value) => value + 1);
+      if (!desktop) {
+        const fsOk = await enterBrowserExamLock().catch(() => false);
+        const fsNow = document.fullscreenElement !== null;
+        if (fsNow || fsOk) setFullscreenArmed(true);
+        setIsFullscreen(fsNow);
+      }
+    } catch (error) {
+      setScreenLost(true);
+      setScreenShareError(error instanceof Error && error.message ? error.message : ENTIRE_SCREEN_MESSAGE);
+    } finally {
+      setScreenShareBusy(false);
+    }
+  }, [screenShareBusy, attachScreenStream, desktop]);
 
   const refreshHealth = useCallback(() => {
     return checkServer()
@@ -398,14 +466,9 @@ function CandidateRoom() {
         }
         return;
       }
-      screenStreamRef.current = opened;
+      attachScreenStream(opened);
       video.srcObject = opened;
       void video.play().catch(() => undefined);
-      setScreenLost(false);
-      opened.getVideoTracks()[0]?.addEventListener("ended", () => {
-        setScreenLost(true);
-        postDesk("screen_share_off", "flag", "Share the exam screen to continue.", "Screen sharing stopped.");
-      });
       screenRecorderRef.current = recordStream(opened, 10_000, (blob) => {
         void postScreenChunk(attemptId, blob).catch(() => undefined);
       });
@@ -456,9 +519,13 @@ function CandidateRoom() {
   }, [phase, attemptId, profile.id, postDesk, screenShareNonce]);
 
   useEffect(() => {
+    if (phase !== "room" && phase !== "exam") {
+      screenStreamRef.current?.getTracks().forEach((track) => track.stop());
+      screenStreamRef.current = null;
+      setScreenShared(false);
+      setScreenShareError("");
+    }
     if (phase === "exam") return;
-    screenStreamRef.current?.getTracks().forEach((track) => track.stop());
-    screenStreamRef.current = null;
     roomStreamRef.current?.getTracks().forEach((track) => track.stop());
     roomStreamRef.current = null;
     roomVideoRef.current = null;
@@ -554,8 +621,9 @@ function CandidateRoom() {
   useEffect(() => {
     if (phase !== "exam" || desktop) return;
     void enterBrowserExamLock().then((armed) => {
-      setFullscreenArmed(armed || profile.id !== "practice");
-      setIsFullscreen(document.fullscreenElement !== null);
+      const fsNow = document.fullscreenElement !== null;
+      if (fsNow || armed) setFullscreenArmed(true);
+      setIsFullscreen(fsNow);
     });
     const onHide = () => {
       if (document.visibilityState === "hidden") {
@@ -583,7 +651,9 @@ function CandidateRoom() {
       return;
     }
     const syncScreen = () => {
-      setIsFullscreen(document.fullscreenElement !== null);
+      const fsNow = document.fullscreenElement !== null;
+      setIsFullscreen(fsNow);
+      if (fsNow) setFullscreenArmed(true);
       const issue = screenIssue();
       setScreenWarning(issue);
       if (issue && screenFlaggedRef.current !== issue) {
@@ -900,15 +970,26 @@ function CandidateRoom() {
     pendingVerifyRef.current = verified;
     const sittingRoom = room ?? roomReady;
     const effectiveSkill = (inviteInfo?.skill ?? selectedSkill).trim();
-    if (profile.id !== "practice" && !screenStreamRef.current) {
+    const needScreen = profile.id !== "practice";
+    let fsRequest = null;
+    if (!desktop && (!needScreen || screenStreamRef.current)) {
+      fsRequest = enterBrowserExamLock();
+    }
+    if (needScreen && !screenStreamRef.current) {
+      setScreenShareBusy(true);
       try {
-        screenStreamRef.current = await openScreen();
+        const opened = await openScreen();
+        attachScreenStream(opened);
       } catch (error) {
         setStartError(error instanceof Error && error.message ? error.message : ENTIRE_SCREEN_MESSAGE);
         return;
+      } finally {
+        setScreenShareBusy(false);
+      }
+      if (!desktop && !fsRequest) {
+        fsRequest = enterBrowserExamLock();
       }
     }
-    const fsRequest = !desktop ? enterBrowserExamLock() : Promise.resolve(true);
     try {
       const inviteCredential = inviteInfo?.inviteToken ?? inviteInfo?.code;
       let onboardingToken;
@@ -1009,14 +1090,16 @@ function CandidateRoom() {
       setRoomShot(sittingRoom?.roomShot ?? "");
       setScreenLost(false);
       setRoomLost(profile.id !== "practice" && !sittingRoom);
+      if (fsRequest) {
+        await Promise.race([
+          fsRequest,
+          new Promise((resolve) => window.setTimeout(resolve, 650)),
+        ]);
+      }
+      const fsNow = Boolean(desktop) || document.fullscreenElement !== null;
+      setFullscreenArmed(!desktop && document.fullscreenElement !== null);
+      setIsFullscreen(fsNow);
       setPhase("exam");
-      await Promise.race([
-        fsRequest,
-        new Promise((resolve) => window.setTimeout(resolve, 600)),
-      ]);
-      const armed = !desktop && (document.fullscreenElement !== null || profile.id !== "practice");
-      setFullscreenArmed(armed);
-      setIsFullscreen(Boolean(desktop) || document.fullscreenElement !== null);
       if (desktop) {
         if (desktopEnv?.isPackaged) {
           await desktop.closeAllBackgroundApps().catch(() => undefined);
@@ -1136,6 +1219,10 @@ function CandidateRoom() {
     else void leaveBrowserExamLock();
     screenStreamRef.current?.getTracks().forEach((track) => track.stop());
     screenStreamRef.current = null;
+    setScreenShared(false);
+    setScreenShareBusy(false);
+    setScreenShareError("");
+    setScreenLost(false);
     roomStreamRef.current?.getTracks().forEach((track) => track.stop());
     roomStreamRef.current = null;
     roomVideoRef.current = null;
@@ -1249,57 +1336,9 @@ function CandidateRoom() {
             {banner}
           </p>
         ) : null}
-        <div className={uiLocked ? "exam-body locked" : "exam-body"} aria-disabled={uiLocked || undefined}>
-          {fullscreenLock ? (
-            <div className="fs-lock" role="dialog" aria-modal="true" aria-label="Fullscreen required">
-              <div className="fs-card">
-                <h2>Fullscreen required</h2>
-                <p>Stay in fullscreen to continue answering questions.</p>
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={() => {
-                    void enterBrowserExamLock().then((armed) => {
-                      setFullscreenArmed(armed || profile.id !== "practice");
-                      setIsFullscreen(document.fullscreenElement !== null);
-                    });
-                  }}
-                >
-                  Re-enter fullscreen
-                </button>
-              </div>
-            </div>
-          ) : null}
-          {screenLost && profile.id !== "practice" ? (
-            <div className="fs-lock" role="dialog" aria-modal="true" aria-label="Screen share required">
-              <div className="fs-card">
-                <h2>Share the entire screen</h2>
-                <p>Choose Entire screen. A Chrome tab or a window cannot be used for a real sitting.</p>
-                {screenShareError ? <p className="error">{screenShareError}</p> : null}
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={() => {
-                    void openScreen()
-                      .then((opened) => {
-                        screenStreamRef.current?.getTracks().forEach((track) => track.stop());
-                        screenStreamRef.current = opened;
-                        setScreenLost(false);
-                        setScreenShareError("");
-                        setScreenShareNonce((value) => value + 1);
-                      })
-                      .catch((error) => {
-                        setScreenLost(true);
-                        setScreenShareError(error instanceof Error && error.message ? error.message : ENTIRE_SCREEN_MESSAGE);
-                      });
-                  }}
-                >
-                  Share entire screen
-                </button>
-              </div>
-            </div>
-          ) : null}
-          <aside className="palette">
+        <div className="exam-stage">
+          <div className={uiLocked ? "exam-body locked" : "exam-body"} aria-disabled={uiLocked || undefined}>
+            <aside className="palette">
             <h2>Questions</h2>
             <div
               className="palette-grid"
@@ -1416,6 +1455,71 @@ function CandidateRoom() {
               </ul>
             </div>
           </aside>
+          </div>
+          {screenLost && profile.id !== "practice" ? (
+            <div className="fs-lock" role="dialog" aria-modal="true" aria-label="Screen share required">
+              <div className="fs-card">
+                <div className="fs-card-top">
+                  <span className="fs-icon warn" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="2" y="3" width="20" height="14" rx="2" />
+                      <path d="M8 21h8M12 17v4" />
+                    </svg>
+                  </span>
+                  <span className="fs-badge warn">Screen share interrupted</span>
+                </div>
+                <div className="fs-copy">
+                  <h2>Share entire screen required</h2>
+                  <p>Select the <strong>Entire screen</strong> tab in your browser picker. A single tab or window cannot be used during this exam.</p>
+                </div>
+                {screenShareError ? <p className="fs-error">{screenShareError}</p> : null}
+                <button
+                  type="button"
+                  className="fs-cta"
+                  disabled={screenShareBusy}
+                  onClick={() => void recoverExamScreenShare()}
+                >
+                  {screenShareBusy ? "Waiting for browser picker…" : "Share entire screen"}
+                </button>
+              </div>
+            </div>
+          ) : fullscreenLock ? (
+            <div className="fs-lock" role="dialog" aria-modal="true" aria-label="Fullscreen required">
+              <div className="fs-card">
+                <div className="fs-card-top">
+                  <span className="fs-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+                    </svg>
+                  </span>
+                  <span className="fs-badge">{restored ? "Session restored" : "Exam lockdown"}</span>
+                </div>
+                <div className="fs-copy">
+                  <h2>Fullscreen mode required</h2>
+                  <p>Your questions are paused and locked while outside fullscreen. Enter fullscreen mode to resume your exam.</p>
+                </div>
+                <div className="fs-tip">
+                  Keep fullscreen active throughout the test and avoid pressing Esc or switching windows.
+                </div>
+                <button
+                  type="button"
+                  className="fs-cta"
+                  onClick={() => {
+                    void enterBrowserExamLock().then((armed) => {
+                      const fsNow = document.fullscreenElement !== null;
+                      if (fsNow || armed) setFullscreenArmed(true);
+                      setIsFullscreen(fsNow);
+                    });
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" className="fs-cta-icon" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                  </svg>
+                  {restored ? "Enter fullscreen & resume" : "Re-enter fullscreen"}
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
         <footer className="exam-foot">
           <span>Question {index + 1} of {questions.length}</span>
@@ -1962,6 +2066,12 @@ function CandidateRoom() {
               <RoomStep
                 faceStream={stream}
                 appUrl={publicAppUrl}
+                requireScreenShare={!desktop && profile.id !== "practice"}
+                screenShared={screenShared}
+                screenShareBusy={screenShareBusy}
+                screenShareError={screenShareError}
+                onShareScreen={handlePreShareScreen}
+                isDesktop={Boolean(desktop)}
                 onBack={() => setPhase("verify")}
                 onReady={(ready) => {
                   setRoomReady(ready);

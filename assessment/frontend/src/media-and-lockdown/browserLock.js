@@ -44,16 +44,27 @@ export function devtoolsLikely() {
   return window.outerWidth - window.innerWidth > 180 || window.outerHeight - window.innerHeight > 180;
 }
 
-export async function enterBrowserExamLock() {
-  let fullscreen = document.fullscreenElement !== null;
-  if (!fullscreen && document.documentElement.requestFullscreen) {
+export async function requestExamFullscreen(
+  target = typeof document !== "undefined" ? document.documentElement : null,
+  doc = typeof document !== "undefined" ? document : null,
+) {
+  if (!doc || !target) return false;
+  if (doc.fullscreenElement !== null) return true;
+  if (!target.requestFullscreen) return false;
+  try {
     try {
-      await document.documentElement.requestFullscreen();
-      fullscreen = document.fullscreenElement !== null;
+      await target.requestFullscreen({ navigationUI: "hide" });
     } catch {
-      fullscreen = false;
+      await target.requestFullscreen();
     }
+    return doc.fullscreenElement !== null;
+  } catch {
+    return doc.fullscreenElement !== null;
   }
+}
+
+export async function enterBrowserExamLock() {
+  const fullscreen = await requestExamFullscreen(document.documentElement);
   const keyboard = keyboardApi();
   if (fullscreen && keyboard) {
     await keyboard.lock().catch(() => undefined);

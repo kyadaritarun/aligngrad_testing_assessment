@@ -380,6 +380,14 @@
     border-bottom-color: #e3b2ac;
   }
 
+  .exam-stage {
+    flex: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
   .exam-body {
     flex: 1;
     position: relative;
@@ -389,7 +397,10 @@
   }
 
   .exam-body.locked {
-    opacity: 0.55;
+    opacity: 0.38;
+    filter: blur(5px);
+    pointer-events: none;
+    user-select: none;
   }
 
   .live-col {
@@ -1059,6 +1070,166 @@
   .fs-card p {
     margin: 0;
     color: #526170;
+  }
+
+  .fs-lock {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    background: rgba(7, 18, 31, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: grid;
+    place-items: center;
+    padding: 24px;
+  }
+
+  .fs-card {
+    width: min(460px, 100%);
+    background: #ffffff;
+    border: 1px solid #dbe4ef;
+    border-radius: 16px;
+    padding: 26px 28px;
+    display: grid;
+    gap: 16px;
+    box-shadow:
+      0 24px 60px -12px rgba(7, 18, 31, 0.48),
+      0 8px 24px -6px rgba(7, 18, 31, 0.22);
+  }
+
+  .fs-card-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .fs-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    background: #eff6ff;
+    color: #0e2744;
+    border: 1px solid #dbeafe;
+  }
+
+  .fs-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .fs-icon.warn {
+    background: #fff7ed;
+    color: #c2410c;
+    border-color: #fed7aa;
+  }
+
+  .fs-badge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    background: #f1f5f9;
+    color: #0e2744;
+    border: 1px solid #cbd5e1;
+  }
+
+  .fs-badge.warn {
+    background: #fff7ed;
+    color: #9a3412;
+    border-color: #fdba74;
+  }
+
+  .fs-copy {
+    display: grid;
+    gap: 6px;
+  }
+
+  .fs-copy h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: #0e2744;
+  }
+
+  .fs-copy p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #475569;
+  }
+
+  .fs-tip {
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: #475569;
+  }
+
+  .fs-error {
+    margin: 0;
+    border-radius: 10px;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #991b1b;
+  }
+
+  .fs-cta {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 10px;
+    padding: 12px 18px;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #ffffff;
+    background: linear-gradient(180deg, #12345c 0%, #0e2744 100%);
+    box-shadow: 0 4px 12px rgba(14, 39, 68, 0.25);
+    transition: background 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+  }
+
+  .fs-cta:hover:not(:disabled) {
+    background: linear-gradient(180deg, #184273 0%, #12345c 100%);
+    box-shadow: 0 6px 16px rgba(14, 39, 68, 0.34);
+    transform: translateY(-1px);
+  }
+
+  .fs-cta:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  .fs-cta:focus-visible {
+    outline: 3px solid rgba(37, 99, 235, 0.35);
+    outline-offset: 2px;
+  }
+
+  .fs-cta:disabled {
+    background: #94a3b8;
+    box-shadow: none;
+    cursor: not-allowed;
+    opacity: 0.75;
+  }
+
+  .fs-cta-icon {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
   }
 
   .desktop-guard {

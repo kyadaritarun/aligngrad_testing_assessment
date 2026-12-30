@@ -46,7 +46,29 @@ export function canStartRoomScan({ hasFaceStream, roomReady, busy, scanDone }) {
   return Boolean(hasFaceStream && roomReady && !busy && !scanDone);
 }
 
-export function RoomStep({ faceStream, appUrl, onBack, onReady }) {
+export function canStartExamFromRoom({
+  roomReady,
+  scanDone,
+  hasScanBlob,
+  hasSession,
+  requireScreenShare = false,
+  screenShared = false,
+}) {
+  return Boolean(roomReady && scanDone && hasScanBlob && hasSession && (!requireScreenShare || screenShared));
+}
+
+export function RoomStep({
+  faceStream,
+  appUrl,
+  requireScreenShare = false,
+  screenShared = false,
+  screenShareBusy = false,
+  screenShareError = "",
+  onShareScreen,
+  isDesktop = false,
+  onBack,
+  onReady,
+}) {
   const roomVideoRef = useRef(null);
   const roomStreamRef = useRef(null);
   const [sessionId, setSessionId] = useState("");
@@ -263,7 +285,14 @@ export function RoomStep({ faceStream, appUrl, onBack, onReady }) {
     busy,
     scanDone,
   });
-  const readyToContinue = Boolean(scanDone && roomReady && scanBlob && sessionId && token);
+  const readyToContinue = canStartExamFromRoom({
+    roomReady,
+    scanDone,
+    hasScanBlob: Boolean(scanBlob),
+    hasSession: Boolean(sessionId && token),
+    requireScreenShare,
+    screenShared,
+  });
 
   return (
     <div className="grid gap-5">
@@ -275,7 +304,9 @@ export function RoomStep({ faceStream, appUrl, onBack, onReady }) {
           </span>
           <h2 className="m-0 text-xl font-bold tracking-tight text-[#0e2744]">Room &amp; desk verification</h2>
           <p className="m-0 max-w-xl text-sm text-slate-600">
-            Pair your secondary phone camera first, then record a 10-second 360° scan of your workspace to unlock your exam.
+            {requireScreenShare
+              ? "Pair your secondary phone camera, complete the 10-second 360° scan, and share your entire screen so fullscreen starts cleanly."
+              : "Pair your secondary phone camera first, then record a 10-second 360° scan of your workspace to unlock your exam."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
@@ -311,6 +342,24 @@ export function RoomStep({ faceStream, appUrl, onBack, onReady }) {
                   ? "10s scan locked"
                   : "10s scan ready"}
           </span>
+          {requireScreenShare ? (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${
+                screenShared
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : screenShareBusy
+                    ? "border-blue-200 bg-blue-50 text-blue-700"
+                    : "border-slate-200 bg-slate-50 text-slate-600"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  screenShared ? "bg-emerald-500" : screenShareBusy ? "bg-blue-600" : "bg-slate-400"
+                }`}
+              />
+              {screenShared ? "Screen shared" : screenShareBusy ? "Selecting screen…" : "Screen share needed"}
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -564,6 +613,64 @@ export function RoomStep({ faceStream, appUrl, onBack, onReady }) {
         ) : null}
       </section>
 
+      {requireScreenShare ? (
+        <section
+          className={`rounded-xl border p-4 transition ${
+            screenShared
+              ? "border-emerald-200 bg-emerald-50/40"
+              : scanDone
+                ? "border-slate-200 bg-white shadow-xs"
+                : "border-slate-200 bg-slate-50/70"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span
+                className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold ${
+                  screenShared
+                    ? "bg-emerald-600 text-white"
+                    : scanDone
+                      ? "bg-[#0e2744] text-white"
+                      : "bg-slate-300 text-slate-600"
+                }`}
+              >
+                {screenShared ? "✓" : "3"}
+              </span>
+              <div className="grid gap-0.5">
+                <h3 className="m-0 text-sm font-bold text-[#0e2744]">Entire screen recording</h3>
+                <p className="m-0 text-xs text-slate-600">
+                  Choose the <strong>Entire screen</strong> tab in your browser picker. Sharing it here keeps automatic fullscreen uninterrupted when the exam opens.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={screenShared || screenShareBusy}
+              onClick={() => void onShareScreen?.()}
+              className={`shrink-0 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                screenShared
+                  ? "border border-emerald-300 bg-emerald-100 text-emerald-800 !opacity-100 cursor-default"
+                  : screenShareBusy
+                    ? "border border-blue-200 bg-blue-50 text-blue-800 !opacity-100 cursor-wait"
+                    : "bg-[#0e2744] text-white hover:bg-[#16385f] shadow-xs"
+              }`}
+            >
+              {screenShared
+                ? "Entire screen shared ✓"
+                : screenShareBusy
+                  ? "Waiting for selection…"
+                  : "Share entire screen"}
+            </button>
+          </div>
+          {screenShareError ? (
+            <p className="mt-3 mb-0 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+              {screenShareError}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
       {error ? (
         <p className="m-0 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
           {error}
@@ -588,7 +695,9 @@ export function RoomStep({ faceStream, appUrl, onBack, onReady }) {
                 ? "Pair a phone or wired room camera in Step 1 first."
                 : !scanDone
                   ? "Complete the 10s room scan in Step 2 above to continue."
-                  : "Pair a secondary room camera above to continue."}
+                  : requireScreenShare && !screenShared
+                    ? "Share your entire screen in Step 3 above to unlock fullscreen."
+                    : "Pair a secondary room camera above to continue."}
             </span>
           ) : null}
         </div>
@@ -614,7 +723,7 @@ export function RoomStep({ faceStream, appUrl, onBack, onReady }) {
               : "border border-slate-300 bg-slate-200 text-slate-600 !opacity-100 cursor-not-allowed"
           }`}
         >
-          Continue to exam →
+          {isDesktop ? "Continue to exam →" : "Enter fullscreen & start exam →"}
         </button>
       </footer>
     </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockedShortcutLabel, fallbackDisplayCount } from "../../src/media-and-lockdown/browserLock";
+import { blockedShortcutLabel, fallbackDisplayCount, requestExamFullscreen } from "../../src/media-and-lockdown/browserLock";
 
 function keyEvent(init) {
   return {
@@ -28,5 +28,20 @@ describe("browser exam lockdown", () => {
 
   it("keeps the shortcut helper available for the exam lock", () => {
     expect(typeof fallbackDisplayCount).toBe("function");
+  });
+
+  it("requests fullscreen with navigationUI hide and falls back cleanly if options reject", async () => {
+    const calls = [];
+    const doc = { fullscreenElement: null };
+    const target = {
+      requestFullscreen: async (opts) => {
+        calls.push(opts);
+        if (opts) throw new Error("options unsupported");
+        doc.fullscreenElement = target;
+      },
+    };
+    const ok = await requestExamFullscreen(target, doc);
+    expect(ok).toBe(true);
+    expect(calls).toEqual([{ navigationUI: "hide" }, undefined]);
   });
 });
